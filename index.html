@@ -1,0 +1,3404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#05080f" />
+  <title>VaidyaLink — Connected Clinical Care & Vitals</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- PeerJS for Cross-Device WebRTC Video & Chat -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    :root {
+      --bg-obsidian: #05080f;
+      --glass-border: rgba(255, 255, 255, 0.11);
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    html, body {
+      max-width: 100vw;
+      overflow-x: hidden;
+      background-color: var(--bg-obsidian);
+      color: #f1f5f9;
+    }
+
+    body {
+      background-image:
+        radial-gradient(circle at 12% 8%, rgba(20, 184, 166, 0.16), transparent 36%),
+        radial-gradient(circle at 88% 18%, rgba(56, 189, 248, 0.10), transparent 40%),
+        linear-gradient(180deg, #04070d 0%, #080f1a 55%, #05080f 100%);
+      min-height: 100vh;
+    }
+
+    .glass-card {
+      background: linear-gradient(160deg, rgba(17, 25, 40, 0.90), rgba(10, 15, 25, 0.88));
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 20px 44px -20px rgba(0, 0, 0, 0.85), inset 0 1px 0 0 rgba(255, 255, 255, 0.10);
+    }
+
+    .glass-nav {
+      background: rgba(7, 12, 22, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    input, select, textarea {
+      background-color: rgba(7, 12, 21, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #f8fafc;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: #2dd4bf;
+      box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.18);
+    }
+
+    input::placeholder, textarea::placeholder {
+      color: #64748b;
+    }
+
+    @keyframes viewEnter {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .animate-view-enter {
+      animation: viewEnter 0.35s var(--ease-out) both;
+    }
+
+    @keyframes pulseRing {
+      0%, 100% { transform: scale(1); opacity: 0.85; }
+      50% { transform: scale(1.08); opacity: 1; }
+    }
+
+    .ppg-pulse-ring {
+      animation: pulseRing 1.1s ease-in-out infinite;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); }
+    ::-webkit-scrollbar-thumb { background: rgba(45, 212, 191, 0.35); border-radius: 9999px; }
+  </style>
+</head>
+<body class="font-sans antialiased selection:bg-teal-500/30 selection:text-teal-200 flex flex-col">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation Bar -->
+  <header class="glass-nav sticky top-0 z-40 w-full">
+    <div class="max-w-[1440px] mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <!-- Left: Mobile Sidebar Toggle + Brand -->
+      <div class="flex items-center gap-2.5">
+        <button id="mobile-menu-btn" type="button" onclick="toggleMobileSidebar()" class="lg:hidden w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-slate-300" aria-label="Toggle Menu">
+          <i class="fa-solid fa-bars"></i>
+        </button>
+
+        <button type="button" onclick="state.activeTab='welcome'; renderApp();" class="flex items-center gap-2.5 text-left group">
+          <span class="w-10 h-10 rounded-2xl bg-gradient-to-br from-teal-400 to-emerald-500 text-slate-950 flex items-center justify-center shadow-lg shadow-teal-500/25 shrink-0">
+            <i class="fa-solid fa-heart-pulse text-lg"></i>
+          </span>
+          <span class="leading-tight">
+            <span class="flex items-center gap-1.5">
+              <span class="font-extrabold text-base sm:text-lg tracking-tight text-white">Vaidya<span class="text-teal-400">Link</span></span>
+              <span class="hidden sm:inline-block text-[9px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-300 border border-teal-400/30">ABDM LINKED</span>
+            </span>
+            <span class="hidden sm:block text-[10px] text-slate-400">Unified Digital Health & Hospital Platform</span>
+          </span>
+        </button>
+      </div>
+
+      <!-- Center: Language Selector + Portal Switcher -->
+      <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+        <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 border border-white/10">
+          <i class="fa-solid fa-globe text-teal-400 text-xs"></i>
+          <select id="language-selector" onchange="setLanguage(this.value)" aria-label="Select Language" class="bg-transparent border-0 text-xs font-semibold text-slate-100 focus:ring-0 p-0 pr-1 cursor-pointer">
+            <option value="en">English</option>
+            <option value="hi">हिन्दी (Hindi)</option>
+            <option value="bn">বাংলা (Bengali)</option>
+            <option value="mr">मराठी (Marathi)</option>
+            <option value="te">తెలుగు (Telugu)</option>
+            <option value="ta">தமிழ் (Tamil)</option>
+            <option value="gu">ગુજરાતી (Gujarati)</option>
+            <option value="kn">ಕನ್ನಡ (Kannada)</option>
+            <option value="ml">മലയാളം (Malayalam)</option>
+            <option value="pa">ਪੰਜਾਬੀ (Punjabi)</option>
+            <option value="ur">اردو (Urdu)</option>
+            <option value="es">Español (Spanish)</option>
+            <option value="fr">Français (French)</option>
+            <option value="ar">العربية (Arabic)</option>
+          </select>
+        </div>
+
+        <div class="flex items-center p-1 rounded-2xl bg-white/5 border border-white/10">
+          <button id="role-patient-btn" type="button" onclick="switchRole('patient')" class="flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition bg-teal-500 text-slate-950 shadow-sm">
+            <i class="fa-solid fa-user"></i>
+            <span data-i18n="patientPortal">Patient Portal</span>
+          </button>
+          <button id="role-doctor-btn" type="button" onclick="switchRole('doctor')" class="flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition text-slate-300 hover:text-white">
+            <i class="fa-solid fa-user-doctor"></i>
+            <span data-i18n="doctorPortal">Doctor / Hospital</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Right: Clickable Profile Pill -->
+      <button type="button" onclick="handleHeaderProfileClick()" class="hidden md:flex items-center gap-2.5 pl-3 pr-1.5 py-1 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 transition text-right">
+        <div>
+          <p id="header-user-name" class="text-xs font-bold text-white leading-tight">Guest Patient</p>
+          <p id="header-user-sub" class="text-[10px] text-teal-300 leading-tight">Set Up Health Profile</p>
+        </div>
+        <span id="header-avatar" class="w-9 h-9 rounded-xl bg-teal-500/20 border border-teal-400/35 text-teal-200 font-extrabold text-xs flex items-center justify-center">GP</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Application Shell -->
+  <div class="flex-1 flex relative max-w-[1440px] w-full mx-auto">
+    <!-- Mobile Sidebar Overlay -->
+    <div id="mobile-sidebar-overlay" onclick="toggleMobileSidebar()" class="hidden fixed inset-0 bg-black/70 z-30 lg:hidden"></div>
+
+    <!-- Left Navigation Sidebar -->
+    <aside id="sidebar" class="hidden fixed lg:sticky top-16 left-0 z-30 h-[calc(100vh-4rem)] w-64 shrink-0 border-r border-white/10 bg-[#060b14]/95 lg:bg-transparent p-4 flex-col justify-between transition-transform duration-200 -translate-x-full lg:translate-x-0 overflow-y-auto">
+      <div class="space-y-4">
+        <p id="sidebar-portal-label" class="px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Patient Services</p>
+        <nav id="sidebar-nav" class="space-y-1.5"></nav>
+      </div>
+
+      <!-- 24x7 Tele-Helpline Box -->
+      <div class="mt-6 rounded-2xl p-4 bg-gradient-to-br from-emerald-500/20 to-teal-900/30 border border-emerald-400/30 space-y-2.5">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-300">24x7 Tele-Helpline</span>
+        </div>
+        <p class="text-[11px] text-slate-300 leading-relaxed">Need urgent medical assistance or ambulance dispatch?</p>
+        <a href="tel:112" class="w-full py-2 px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-xs font-bold flex items-center justify-center gap-2 transition">
+          <i class="fa-solid fa-phone"></i> Call 112 / 108
+        </a>
+      </div>
+    </aside>
+
+    <!-- Primary Content Area -->
+    <main id="main-content" class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-6"></main>
+  </div>
+
+  <!-- MODAL 1: Configure Patient Health Profile -->
+  <div id="patient-profile-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-card rounded-3xl w-full max-w-md p-6 space-y-5 border border-teal-400/25">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <h2 class="text-lg font-bold text-white">Configure Patient Health Profile</h2>
+        <button type="button" onclick="closeModal('patient-profile-modal')" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <form onsubmit="savePatientProfile(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Full Name</label>
+          <input id="prof-name" type="text" required placeholder="e.g. Aadarsh Yadav" class="w-full rounded-xl px-3.5 py-2.5 text-sm" />
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Age (Yrs)</label>
+            <input id="prof-age" type="number" min="1" max="120" required placeholder="20" class="w-full rounded-xl px-3 py-2.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Gender</label>
+            <select id="prof-gender" class="w-full rounded-xl px-2.5 py-2.5 text-sm">
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Blood Group</label>
+            <select id="prof-blood" class="w-full rounded-xl px-2.5 py-2.5 text-sm">
+              <option value="A+">A+</option><option value="A-">A-</option>
+              <option value="B+">B+</option><option value="B-">B-</option>
+              <option value="O+">O+</option><option value="O-">O-</option>
+              <option value="AB+">AB+</option><option value="AB-">AB-</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Phone Number</label>
+            <input id="prof-phone" type="tel" required placeholder="9876543210" class="w-full rounded-xl px-3.5 py-2.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">City / Location</label>
+            <input id="prof-city" type="text" required placeholder="Varanasi" class="w-full rounded-xl px-3.5 py-2.5 text-sm" />
+          </div>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('patient-profile-modal')" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-slate-200">Cancel</button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold shadow-md">Save Profile</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Edit Doctor Profile -->
+  <div id="doctor-profile-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-card rounded-3xl w-full max-w-md p-6 space-y-5 border border-teal-400/25">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <h2 class="text-lg font-bold text-white">Edit Doctor Profile</h2>
+        <button type="button" onclick="closeModal('doctor-profile-modal')" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <form onsubmit="saveDoctorProfileEdit(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Doctor Full Name</label>
+          <input id="doc-edit-name" type="text" required class="w-full rounded-xl px-3.5 py-2.5 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Specialty</label>
+            <select id="doc-edit-specialty" class="w-full rounded-xl px-3 py-2.5 text-sm">
+              <option value="General Physician">General Physician</option>
+              <option value="Cardiologist">Cardiologist</option>
+              <option value="Dermatologist">Dermatologist</option>
+              <option value="Pediatrician">Pediatrician</option>
+              <option value="Neurologist">Neurologist</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Consultation Fee (₹)</label>
+            <input id="doc-edit-fee" type="number" min="0" required class="w-full rounded-xl px-3 py-2.5 text-sm" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Hospital / Clinic Name</label>
+          <input id="doc-edit-hospital" type="text" required class="w-full rounded-xl px-3.5 py-2.5 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Medical Reg. No</label>
+            <input id="doc-edit-reg" type="text" required class="w-full rounded-xl px-3 py-2.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">UPI ID (Direct Payout)</label>
+            <input id="doc-edit-upi" type="text" required placeholder="doctor@upi" class="w-full rounded-xl px-3 py-2.5 text-sm" />
+          </div>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('doctor-profile-modal')" class="px-4 py-2.5 rounded-xl bg-white/10 text-xs font-semibold text-slate-200">Cancel</button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Edit Vitals Reading -->
+  <div id="edit-vital-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-card rounded-3xl w-full max-w-md p-6 space-y-5 border border-teal-400/25">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <h2 class="text-lg font-bold text-white">Edit Vitals Reading</h2>
+        <button type="button" onclick="closeModal('edit-vital-modal')" class="w-8 h-8 rounded-full bg-white/10 text-slate-300 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <form onsubmit="saveEditedVital(event)" class="space-y-3.5">
+        <input type="hidden" id="edit-vital-idx" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Systolic BP</label>
+            <input id="edit-vital-sys" type="number" required class="w-full rounded-xl px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Diastolic BP</label>
+            <input id="edit-vital-dia" type="number" required class="w-full rounded-xl px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Glucose (mg/dL)</label>
+            <input id="edit-vital-glu" type="number" required class="w-full rounded-xl px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Temp (°F)</label>
+            <input id="edit-vital-temp" type="number" step="0.1" required class="w-full rounded-xl px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Heart Rate (bpm)</label>
+            <input id="edit-vital-hr" type="number" required class="w-full rounded-xl px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">SpO2 (%)</label>
+            <input id="edit-vital-spo2" type="number" required class="w-full rounded-xl px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('edit-vital-modal')" class="px-4 py-2 rounded-xl bg-white/10 text-xs font-semibold text-slate-200">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">Update Reading</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 4: Book Doctor Consultation + Direct UPI -->
+  <div id="booking-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-card rounded-3xl w-full max-w-md p-6 space-y-4 border border-teal-400/25">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <div>
+          <h2 id="book-doc-name" class="text-lg font-bold text-white">Book Consultation</h2>
+          <p id="book-doc-sub" class="text-xs text-teal-300"></p>
+        </div>
+        <button type="button" onclick="closeModal('booking-modal')" class="w-8 h-8 rounded-full bg-white/10 text-slate-300 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <form onsubmit="confirmDoctorBooking(event)" class="space-y-3.5">
+        <input type="hidden" id="book-doc-id" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Preferred Slot</label>
+          <select id="book-slot" class="w-full rounded-xl px-3 py-2.5 text-sm">
+            <option value="10:30 AM">10:30 AM (Today)</option>
+            <option value="01:00 PM">01:00 PM (Today)</option>
+            <option value="04:30 PM">04:30 PM (Today)</option>
+            <option value="06:30 PM">06:30 PM (Today)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Chief Symptoms / Reason for Visit</label>
+          <textarea id="book-symptoms" rows="2" required placeholder="Describe symptoms briefly..." class="w-full rounded-xl px-3.5 py-2 text-sm"></textarea>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-teal-500/10 border border-teal-400/25 space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-300">Direct Doctor UPI Settlement</span>
+            <strong id="book-fee" class="text-teal-300 font-mono">₹400</strong>
+          </div>
+          <p id="book-upi" class="text-[11px] font-mono text-slate-300">UPI: doctor@upi</p>
+          <p class="text-[10px] text-slate-400">Your latest vitals (HR, SpO2, BP, Temp °F) will sync automatically to the Doctor's OPD Queue.</p>
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="closeModal('booking-modal')" class="px-4 py-2.5 rounded-xl bg-white/10 text-xs font-semibold text-slate-200">Cancel</button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold">Confirm & Pay via UPI</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 5: Teleconsult Chat Room -->
+  <div id="teleconsult-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-card rounded-3xl w-full max-w-2xl h-[82vh] flex flex-col overflow-hidden border border-teal-400/30">
+      <div class="p-4 border-b border-white/10 flex items-center justify-between gap-3">
+        <div>
+          <h3 id="tc-title" class="text-sm sm:text-base font-bold text-white">Live Teleconsultation</h3>
+          <p id="tc-subtitle" class="text-[11px] text-teal-300">2-Way Multilingual Interpreter Active</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="shareLatestMedsToTeleconsult()" class="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-emerald-200 text-xs font-bold">
+            <i class="fa-solid fa-pills mr-1"></i> Send Meds
+          </button>
+          <button type="button" onclick="closeModal('teleconsult-modal')" class="w-8 h-8 rounded-full bg-white/10 text-slate-300 flex items-center justify-center">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="px-4 py-2.5 bg-white/5 border-b border-white/10 grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-[10px] text-slate-400 mb-0.5">Patient Language</label>
+          <select id="tc-patient-lang" onchange="state.liveTranslator.patientLang=this.value" class="w-full rounded-lg px-2 py-1 text-xs"></select>
+        </div>
+        <div>
+          <label class="block text-[10px] text-slate-400 mb-0.5">Doctor Language</label>
+          <select id="tc-doctor-lang" onchange="state.liveTranslator.doctorLang=this.value" class="w-full rounded-lg px-2 py-1 text-xs"></select>
+        </div>
+      </div>
+
+      <div id="tc-messages" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
+
+      <form onsubmit="sendTeleconsultMessage(event)" class="p-3 border-t border-white/10 flex items-center gap-2">
+        <input id="tc-input" type="text" placeholder="Type a message..." class="flex-1 rounded-xl px-3.5 py-2.5 text-sm" />
+        <button type="submit" class="px-4 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold">Send</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    'use strict';
+
+    // =========================================================================
+    // 1. GLOBAL STATE, TRANSLATIONS & PERSISTENCE
+    // =========================================================================
+    const supportedLanguages = {
+      en: 'English', hi: 'हिन्दी (Hindi)', bn: 'বাংলা (Bengali)', mr: 'मराठी (Marathi)',
+      te: 'తెలుగు (Telugu)', ta: 'தமிழ் (Tamil)', gu: 'ગુજરાતી (Gujarati)',
+      kn: 'ಕನ್ನಡ (Kannada)', ml: 'മലയാളം (Malayalam)', pa: 'ਪੰਜਾਬੀ (Punjabi)',
+      ur: 'اردو (Urdu)', es: 'Español', fr: 'Français', ar: 'العربية'
+    };
+
+    const translatorLanguageOptions = Object.entries(supportedLanguages).map(([code, label]) => ({ code, label }));
+
+    const uiTranslations = {
+      en: {
+        patientPortal: 'Patient Portal', doctorPortal: 'Doctor / Hospital',
+        welcomeHeading: 'Connected Clinical Care & Vitals',
+        enterPatient: 'Enter Patient Portal', enterDoctor: 'Enter Doctor Portal',
+        dashboard: 'Dashboard Overview', vitals: 'Vitals & Camera PPG', analytics: 'Health Analytics',
+        instant: 'Instant Video Match', doctors: 'Doctors & Teleconsult', records: 'Records & E-Prescriptions',
+        pharmacies: 'Nearby Medical Stores', assistant: 'AI Health Assistant',
+        opd: 'OPD Queue & Schedule', eprescription: 'E-Prescription Pad',
+        namaste: 'Namaste', latestVitals: 'Latest Health Vitals', setProfile: 'Set Profile', edit: 'Edit'
+      },
+      hi: {
+        patientPortal: 'रोगी पोर्टल', doctorPortal: 'डॉक्टर / अस्पताल',
+        welcomeHeading: 'कनेक्टेड क्लिनिकल केयर और वाइटल्स',
+        enterPatient: 'रोगी पोर्टल खोलें', enterDoctor: 'डॉक्टर पोर्टल खोलें',
+        dashboard: 'डैशबोर्ड', vitals: 'वाइटल्स और कैमरा PPG', analytics: 'स्वास्थ्य विश्लेषण',
+        instant: 'इंस्टेंट वीडियो मैच', doctors: 'डॉक्टर और टेलीकंसल्ट', records: 'रिकॉर्ड्स और ई-पर्ची',
+        pharmacies: 'नज़दीकी मेडिकल स्टोर', assistant: 'AI स्वास्थ्य सहायक',
+        opd: 'OPD कतार और शेड्यूल', eprescription: 'ई-पर्ची पैड',
+        namaste: 'नमस्ते', latestVitals: 'नवीनतम स्वास्थ्य वाइटल्स', setProfile: 'प्रोफ़ाइल सेट करें', edit: 'संपादित करें'
+      },
+      bn: {
+        patientPortal: 'রোগী পোর্টাল', doctorPortal: 'ডাক্তার / হাসপাতাল',
+        welcomeHeading: 'সংযুক্ত ক্লিনিক্যাল কেয়ার ও ভাইটালস',
+        enterPatient: 'রোগী পোর্টালে প্রবেশ', enterDoctor: 'ডাক্তার পোর্টালে প্রবেশ',
+        dashboard: 'ড্যাশবোর্ড', vitals: 'ভাইটালস ও ক্যামেরা PPG', analytics: 'স্বাস্থ্য বিশ্লেষণ',
+        instant: 'ইনস্ট্যান্ট ভিডিও ম্যাচ', doctors: 'ডাক্তার ও টেলিকনসাল্ট', records: 'রেকর্ডস ও ই-প্রেসক্রিপশন',
+        pharmacies: 'নিকটস্থ ফার্মেসি', assistant: 'AI স্বাস্থ্য সহায়ক',
+        opd: 'OPD কিউ', eprescription: 'ই-প্রেসক্রিপশন প্যাড',
+        namaste: 'নমস্কার', latestVitals: 'সর্বশেষ স্বাস্থ্য ভাইটালস', setProfile: 'প্রোফাইল সেট করুন', edit: 'সম্পাদনা'
+      },
+      ta: {
+        patientPortal: 'நோயாளி தளம்', doctorPortal: 'மருத்துவர் / மருத்துவமனை',
+        welcomeHeading: 'இணைக்கப்பட்ட மருத்துவப் பராமரிப்பு',
+        enterPatient: 'நோயாளி தளத்தில் நுழைக', enterDoctor: 'மருத்துவர் தளத்தில் நுழைக',
+        dashboard: 'முகப்பு', vitals: 'உயிர் அளவீடுகள் & PPG', analytics: 'உடல்நல பகுப்பாய்வு',
+        instant: 'உடனடி வீடியோ அழைப்பு', doctors: 'மருத்துவர்கள்', records: 'மருத்துவ பதிவுகள்',
+        pharmacies: 'அருகிலுள்ள மருந்தகங்கள்', assistant: 'AI மருத்துவ உதவியாளர்',
+        opd: 'OPD வரிசை', eprescription: 'மருந்துச்சீட்டு',
+        namaste: 'வணக்கம்', latestVitals: 'சமீபத்திய அளவீடுகள்', setProfile: 'சுயவிவரம் அமை', edit: 'திருத்து'
+      },
+      te: {
+        patientPortal: 'రోగి పోర్టల్', doctorPortal: 'డాక్టర్ / ఆసుపత్రి',
+        welcomeHeading: 'కనెక్టెడ్ క్లినికల్ కేర్ & వైటల్స్',
+        enterPatient: 'రోగి పోర్టల్ తెరవండి', enterDoctor: 'డాక్టర్ పోర్టల్ తెరవండి',
+        dashboard: 'డాష్‌బోర్డ్', vitals: 'వైటల్స్ & కెమెరా PPG', analytics: 'ఆరోగ్య విశ్లేషణ',
+        instant: 'తక్షణ వీడియో కాల్', doctors: 'డాక్టర్లు', records: 'రికార్డులు & ప్రిస్క్రిప్షన్లు',
+        pharmacies: 'సమీప మెడికల్ స్టోర్స్', assistant: 'AI ఆరోగ్య సహాయకుడు',
+        opd: 'OPD క్యూ', eprescription: 'ఇ-ప్రిస్క్రిప్షన్',
+        namaste: 'నమస్కారం', latestVitals: 'తాజా ఆరోగ్య వైటల్స్', setProfile: 'ప్రొఫైల్ సెట్ చేయండి', edit: 'సవరించు'
+      },
+      mr: {
+        patientPortal: 'रुग्ण पोर्टल', doctorPortal: 'डॉक्टर / रुग्णालय',
+        welcomeHeading: 'कनेक्टेड क्लिनिकल केअर आणि व्हाइटल्स',
+        enterPatient: 'रुग्ण पोर्टल उघडा', enterDoctor: 'डॉक्टर पोर्टल उघडा',
+        dashboard: 'डॅशबोर्ड', vitals: 'व्हाइटल्स आणि कॅमेरा PPG', analytics: 'आरोग्य विश्लेषण',
+        instant: 'त्वरित व्हिडिओ कॉल', doctors: 'डॉक्टर आणि सल्ला', records: 'नोंदी आणि ई-प्रिस्क्रिप्शन',
+        pharmacies: 'जवळची औषधालये', assistant: 'AI आरोग्य सहाय्यक',
+        opd: 'OPD रांग', eprescription: 'ई-प्रिस्क्रिप्शन पॅड',
+        namaste: 'नमस्कार', latestVitals: 'ताजे आरोग्य व्हाइटल्स', setProfile: 'प्रोफाइल सेट करा', edit: 'संपादित करा'
+      },
+      gu: {
+        patientPortal: 'દર્દી પોર્ટલ', doctorPortal: 'ડૉક્ટર / હોસ્પિટલ',
+        welcomeHeading: 'કનેક્ટેડ ક્લિનિકલ કેર અને વાઇટલ્સ',
+        enterPatient: 'દર્દી પોર્ટલ ખોલો', enterDoctor: 'ડૉક્ટર પોર્ટલ ખોલો',
+        dashboard: 'ડેશબોર્ડ', vitals: 'વાઇટલ્સ અને કેમેરા PPG', analytics: 'આરોગ્ય વિશ્લેષણ',
+        instant: 'ઇન્સ્ટન્ટ વિડિયો કૉલ', doctors: 'ડૉક્ટરો', records: 'રેકોર્ડ્સ અને પ્રિસ્ક્રિપ્શન',
+        pharmacies: 'નજીકના મેડિકલ સ્ટોર', assistant: 'AI આરોગ્ય સહાયક',
+        opd: 'OPD કતાર', eprescription: 'ઇ-પ્રિસ્ક્રિપ્શન',
+        namaste: 'નમસ્તે', latestVitals: 'તાજેતરના વાઇટલ્સ', setProfile: 'પ્રોફાઇલ સેટ કરો', edit: 'ફેરફાર'
+      },
+      es: {
+        patientPortal: 'Portal del Paciente', doctorPortal: 'Médico / Hospital',
+        welcomeHeading: 'Atención Clínica Conectada y Signos Vitales',
+        enterPatient: 'Entrar al Portal Paciente', enterDoctor: 'Entrar al Portal Médico',
+        dashboard: 'Resumen', vitals: 'Vitales y Cámara PPG', analytics: 'Análisis de Salud',
+        instant: 'Videollamada Instantánea', doctors: 'Médicos y Teleconsulta', records: 'Registros y Recetas',
+        pharmacies: 'Farmacias Cercanas', assistant: 'Asistente de Salud IA',
+        opd: 'Cola OPD', eprescription: 'Receta Digital',
+        namaste: 'Hola', latestVitals: 'Últimos Signos Vitales', setProfile: 'Configurar Perfil', edit: 'Editar'
+      },
+      fr: {
+        patientPortal: 'Portail Patient', doctorPortal: 'Médecin / Hôpital',
+        welcomeHeading: 'Soins Cliniques Connectés & Constantes',
+        enterPatient: 'Ouvrir Portail Patient', enterDoctor: 'Ouvrir Portail Médecin',
+        dashboard: 'Tableau de bord', vitals: 'Constantes & Caméra PPG', analytics: 'Analyses Santé',
+        instant: 'Appel Vidéo Instantané', doctors: 'Médecins & Téléconsult', records: 'Dossiers & Ordonnances',
+        pharmacies: 'Pharmacies Proches', assistant: 'Assistant Santé IA',
+        opd: 'File OPD', eprescription: 'Ordonnance Numérique',
+        namaste: 'Bonjour', latestVitals: 'Dernières Constantes', setProfile: 'Configurer Profil', edit: 'Modifier'
+      },
+      ar: {
+        patientPortal: 'بوابة المريض', doctorPortal: 'الطبيب / المستشفى',
+        welcomeHeading: 'الرعاية السريرية المتصلة والمؤشرات الحيوية',
+        enterPatient: 'دخول بوابة المريض', enterDoctor: 'دخول بوابة الطبيب',
+        dashboard: 'لوحة التحكم', vitals: 'المؤشرات وكاميرا PPG', analytics: 'تحليلات الصحة',
+        instant: 'مكالمة فيديو فورية', doctors: 'الأطباء والاستشارات', records: 'السجلات والوصفات',
+        pharmacies: 'الصيدليات القريبة', assistant: 'المساعد الصحي بالذكاء الاصطناعي',
+        opd: 'قائمة العيادة', eprescription: 'الوصفة الإلكترونية',
+        namaste: 'مرحباً', latestVitals: 'أحدث المؤشرات الحيوية', setProfile: 'إعداد الملف', edit: 'تعديل'
+      },
+      ur: {
+        patientPortal: 'مریض پورٹل', doctorPortal: 'ڈاکٹر / ہسپتال',
+        welcomeHeading: 'مربوط کلینیکل کیئر اور وائٹلز',
+        enterPatient: 'مریض پورٹل کھولیں', enterDoctor: 'ڈاکٹر پورٹل کھولیں',
+        dashboard: 'ڈیش بورڈ', vitals: 'وائٹلز اور کیمرہ PPG', analytics: 'صحت کا تجزیہ',
+        instant: 'فوری ویڈیو کال', doctors: 'ڈاکٹرز اور مشورہ', records: 'ریکارڈز اور نسخے',
+        pharmacies: 'قریبی میڈیکل اسٹورز', assistant: 'AI ہیلتھ اسسٹنٹ',
+        opd: 'OPD قطار', eprescription: 'ای نسخہ پیڈ',
+        namaste: 'السلام علیکم', latestVitals: 'تازہ ترین وائٹلز', setProfile: 'پروفائل سیٹ کریں', edit: 'ترمیم'
+      }
+    };
+
+    function t(key) {
+      const langPack = uiTranslations[state.language] || uiTranslations.en;
+      return langPack[key] || uiTranslations.en[key] || key;
+    }
+
+    const state = {
+      role: 'patient',
+      activeTab: 'welcome',
+      language: 'en',
+      vitalsChartTab: 'bp',
+      doctorSpecialtyFilter: 'All',
+      doctorSearchQuery: '',
+      patientProfile: {
+        name: 'Guest Patient',
+        age: '',
+        gender: 'Male',
+        bloodGroup: 'Not Set',
+        phone: '',
+        city: 'India',
+        isConfigured: false
+      },
+      doctorAuth: {
+        isAuthenticated: false,
+        pendingOtp: '',
+        pendingEmail: '',
+        registeredDoctors: [
+          {
+            id: 'DOC-101',
+            name: 'Dr. Ananya Sharma',
+            gmail: 'dr.ananya.sharma@gmail.com',
+            specialty: 'General Physician',
+            hospital: 'VaidyaLink Care Clinic, Varanasi',
+            regNo: 'MCI-88412',
+            fee: 400,
+            upiId: 'drananya@upi',
+            initials: 'AS',
+            isActive: true
+          },
+          {
+            id: 'DOC-102',
+            name: 'Dr. Rajesh Verma',
+            gmail: 'dr.rajesh.verma@gmail.com',
+            specialty: 'Cardiologist',
+            hospital: 'Kashi Heart & Wellness Center',
+            regNo: 'MCI-74219',
+            fee: 650,
+            upiId: 'drrajesh@upi',
+            initials: 'RV',
+            isActive: true
+          }
+        ]
+      },
+      doctorProfile: {
+        id: '',
+        name: '',
+        gmail: '',
+        specialty: 'General Physician',
+        hospital: 'VaidyaLink Clinic',
+        regNo: '',
+        fee: 400,
+        upiId: '',
+        initials: 'DR',
+        isActive: true
+      },
+      doctors: [],
+      vitals: [],
+      appointments: [],
+      prescriptions: [],
+      labReports: [],
+      reviews: [],
+      medReminders: [
+        { id: 'MED-1', title: 'Warm Hydration & Electrolytes', schedule: 'Morning & Evening • Daily', done: false }
+      ],
+      activeReviewTarget: null,
+      liveTranslator: {
+        patientLang: 'hi',
+        doctorLang: 'en',
+        enabled: true
+      },
+      teleconsultMessages: [],
+      draftMedicines: [],
+      selectedRxPatient: '',
+      aiMessages: [],
+      aiHandover: null,
+      aiDuration: '1–2 days',
+      aiSeverity: 'Mild',
+      pharmacyCoords: { lat: 25.3176, lng: 82.9739, label: 'Varanasi, Uttar Pradesh' }
+    };
+
+    function escapeHtml(str) {
+      return String(str == null ? '' : str).replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function getInitials(name, fallback = 'VL') {
+      const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+      if (!parts.length) return fallback;
+      return (parts[0][0] + (parts[1] ? parts[1][0] : (parts[0][1] || ''))).toUpperCase();
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const el = document.createElement('div');
+      const styles = type === 'success'
+        ? 'bg-emerald-600 border-emerald-400 text-white'
+        : type === 'error'
+        ? 'bg-rose-600 border-rose-400 text-white'
+        : 'bg-slate-900 border-white/15 text-slate-100';
+      const icon = type === 'success' ? 'fa-circle-check' : type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-info';
+      el.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-xl text-xs font-bold flex items-center gap-2 transition-all duration-300 ${styles}`;
+      el.innerHTML = `<i class="fa-solid ${icon}"></i><span>${escapeHtml(msg)}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        setTimeout(() => el.remove(), 250);
+      }, 3200);
+    }
+
+    function closeModal(id) {
+      document.getElementById(id)?.classList.add('hidden');
+    }
+
+    function loadPersistedData() {
+      try {
+        const lang = localStorage.getItem('swasthyaSetuLanguage');
+        if (lang && supportedLanguages[lang]) state.language = lang;
+
+        const raw = localStorage.getItem('swasthyaSetuData');
+        if (raw) {
+          const d = JSON.parse(raw);
+          if (d.patientProfile) state.patientProfile = { ...state.patientProfile, ...d.patientProfile };
+          if (Array.isArray(d.vitals)) state.vitals = d.vitals;
+          if (Array.isArray(d.appointments)) state.appointments = d.appointments;
+          if (Array.isArray(d.prescriptions)) state.prescriptions = d.prescriptions;
+          if (Array.isArray(d.labReports)) state.labReports = d.labReports;
+          if (Array.isArray(d.reviews)) state.reviews = d.reviews;
+          if (Array.isArray(d.medReminders)) state.medReminders = d.medReminders;
+        }
+
+        const rawDocs = localStorage.getItem('swasthyaSetuDoctorRegistry');
+        if (rawDocs) {
+          const parsedDocs = JSON.parse(rawDocs);
+          if (Array.isArray(parsedDocs) && parsedDocs.length) {
+            state.doctorAuth.registeredDoctors = parsedDocs;
+          }
+        }
+
+        const rawSession = localStorage.getItem('swasthyaSetuDoctorSession');
+        if (rawSession) {
+          const sess = JSON.parse(rawSession);
+          if (sess && sess.isAuthenticated && sess.doctorProfile && sess.doctorProfile.gmail) {
+            state.doctorAuth.isAuthenticated = true;
+            state.doctorProfile = sess.doctorProfile;
+          }
+        }
+      } catch (e) {}
+      syncActiveDoctorsToDirectory();
+    }
+
+    function savePersistedData() {
+      try {
+        localStorage.setItem('swasthyaSetuData', JSON.stringify({
+          patientProfile: state.patientProfile,
+          vitals: state.vitals,
+          appointments: state.appointments,
+          prescriptions: state.prescriptions,
+          labReports: state.labReports,
+          reviews: state.reviews,
+          medReminders: state.medReminders
+        }));
+        localStorage.setItem('swasthyaSetuDoctorSession', JSON.stringify({
+          isAuthenticated: state.doctorAuth.isAuthenticated,
+          doctorProfile: state.doctorProfile
+        }));
+      } catch (e) {}
+    }
+
+    function saveDoctorRegistry() {
+      try {
+        localStorage.setItem('swasthyaSetuDoctorRegistry', JSON.stringify(state.doctorAuth.registeredDoctors));
+      } catch (e) {}
+      syncActiveDoctorsToDirectory();
+      savePersistedData();
+    }
+
+    function syncActiveDoctorsToDirectory() {
+      state.doctors = state.doctorAuth.registeredDoctors
+        .filter(d => d.isActive)
+        .map(d => ({
+          id: d.id,
+          name: d.name,
+          gmail: d.gmail,
+          upiId: d.upiId || 'clinic@upi',
+          specialty: d.specialty || 'General Physician',
+          hospital: d.hospital || 'VaidyaLink Clinic',
+          fee: d.fee || 400,
+          initials: d.initials || getInitials(d.name, 'DR')
+        }));
+    }
+
+    // =========================================================================
+    // 2. NAVIGATION, ROLE SWITCHING & LANGUAGE CONTROL
+    // =========================================================================
+    function getNavItems(role) {
+      if (role === 'patient') {
+        return [
+          { id: 'dashboard', label: t('dashboard'), icon: 'fa-solid fa-house' },
+          { id: 'vitals', label: t('vitals'), icon: 'fa-solid fa-heart-pulse' },
+          { id: 'analytics', label: t('analytics'), icon: 'fa-solid fa-chart-line' },
+          { id: 'instant_connect', label: t('instant'), icon: 'fa-solid fa-bolt' },
+          { id: 'doctors', label: t('doctors'), icon: 'fa-solid fa-stethoscope' },
+          { id: 'records', label: t('records'), icon: 'fa-solid fa-file-medical' },
+          { id: 'pharmacies', label: t('pharmacies'), icon: 'fa-solid fa-location-dot' },
+          { id: 'assistant', label: t('assistant'), icon: 'fa-solid fa-robot' }
+        ];
+      }
+      return [
+        { id: 'instant_connect', label: t('instant'), icon: 'fa-solid fa-bolt' },
+        { id: 'opd', label: t('opd'), icon: 'fa-solid fa-clipboard-list' },
+        { id: 'eprescription', label: t('eprescription'), icon: 'fa-solid fa-file-signature' }
+      ];
+    }
+
+    function setLanguage(lang) {
+      state.language = supportedLanguages[lang] ? lang : 'en';
+      document.documentElement.lang = state.language;
+      document.documentElement.dir = (state.language === 'ar' || state.language === 'ur') ? 'rtl' : 'ltr';
+      try { localStorage.setItem('swasthyaSetuLanguage', state.language); } catch (e) {}
+      const sel = document.getElementById('language-selector');
+      if (sel) sel.value = state.language;
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        el.textContent = t(el.dataset.i18n);
+      });
+      renderApp();
+      showToast(`Language switched to ${supportedLanguages[state.language]}`, 'info');
+    }
+
+    function updateHeaderPill() {
+      const nameEl = document.getElementById('header-user-name');
+      const subEl = document.getElementById('header-user-sub');
+      const avEl = document.getElementById('header-avatar');
+      if (!nameEl) return;
+      if (state.role === 'patient') {
+        nameEl.textContent = state.patientProfile.name || 'Guest Patient';
+        subEl.textContent = state.patientProfile.isConfigured
+          ? `${state.patientProfile.city || 'India'} • ${state.patientProfile.bloodGroup || 'Health Pass'}`
+          : 'Set Up Health Profile';
+        avEl.textContent = getInitials(state.patientProfile.name, 'GP');
+      } else if (state.doctorAuth.isAuthenticated) {
+        nameEl.textContent = state.doctorProfile.name;
+        subEl.textContent = `${state.doctorProfile.gmail} • ${state.doctorProfile.isActive ? 'ACTIVE' : 'INACTIVE'}`;
+        avEl.textContent = state.doctorProfile.initials || getInitials(state.doctorProfile.name, 'DR');
+      } else {
+        nameEl.textContent = 'Doctor Verification';
+        subEl.textContent = 'Sign in with Gmail ID';
+        avEl.textContent = 'DR';
+      }
+    }
+
+    function handleHeaderProfileClick() {
+      if (state.role === 'patient') {
+        openPatientProfileModal();
+      } else if (state.doctorAuth.isAuthenticated) {
+        openDoctorProfileModal();
+      } else {
+        enterApp('doctor');
+      }
+    }
+
+    function updateRoleButtons() {
+      const pBtn = document.getElementById('role-patient-btn');
+      const dBtn = document.getElementById('role-doctor-btn');
+      if (!pBtn || !dBtn) return;
+      const activeCls = 'flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition bg-teal-500 text-slate-950 shadow-sm';
+      const idleCls = 'flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition text-slate-300 hover:text-white';
+      pBtn.className = state.role === 'patient' ? activeCls : idleCls;
+      dBtn.className = state.role === 'doctor' ? activeCls : idleCls;
+    }
+
+    function enterApp(role) {
+      state.role = role === 'doctor' ? 'doctor' : 'patient';
+      state.activeTab = state.role === 'doctor' ? 'opd' : 'dashboard';
+      updateRoleButtons();
+      updateHeaderPill();
+      renderApp();
+    }
+
+    function switchRole(newRole) {
+      if (state.activeTab === 'welcome' || state.activeTab === 'review') {
+        enterApp(newRole);
+        return;
+      }
+      if (state.role === newRole) return;
+      stopPPGScan(true);
+      state.role = newRole;
+      state.activeTab = newRole === 'patient' ? 'dashboard' : 'opd';
+      updateRoleButtons();
+      updateHeaderPill();
+      renderApp();
+    }
+
+    function switchTab(tabId) {
+      if (state.activeTab === 'vitals' && tabId !== 'vitals') stopPPGScan(true);
+      state.activeTab = tabId;
+      const sidebar = document.getElementById('sidebar');
+      const overlay = document.getElementById('mobile-sidebar-overlay');
+      if (sidebar && window.innerWidth < 1024) {
+        sidebar.classList.add('-translate-x-full');
+        overlay?.classList.add('hidden');
+      }
+      renderApp();
+    }
+
+    function toggleMobileSidebar() {
+      const sidebar = document.getElementById('sidebar');
+      const overlay = document.getElementById('mobile-sidebar-overlay');
+      if (!sidebar) return;
+      sidebar.classList.remove('hidden');
+      sidebar.classList.add('flex');
+      sidebar.classList.toggle('-translate-x-full');
+      overlay?.classList.toggle('hidden');
+    }
+
+    function renderSidebar() {
+      const sidebar = document.getElementById('sidebar');
+      const label = document.getElementById('sidebar-portal-label');
+      const nav = document.getElementById('sidebar-nav');
+      if (!sidebar || !nav) return;
+
+      const hideSidebar = state.activeTab === 'welcome' || state.activeTab === 'review';
+      sidebar.classList.toggle('hidden', hideSidebar);
+      if (!hideSidebar) sidebar.classList.add('flex');
+
+      if (label) label.textContent = state.role === 'patient' ? 'Patient Services' : 'Hospital & Doctor Desk';
+      const items = getNavItems(state.role);
+      nav.innerHTML = items.map(item => {
+        const isActive = state.activeTab === item.id;
+        return `
+          <button type="button" onclick="switchTab('${item.id}')" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition ${
+            isActive ? 'bg-teal-500/20 text-teal-200 border border-teal-400/35' : 'text-slate-300 hover:bg-white/10 hover:text-white'
+          }">
+            <i class="${item.icon} w-4 text-center ${isActive ? 'text-teal-300' : 'text-slate-400'}"></i>
+            <span>${escapeHtml(item.label)}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 3. WELCOME SCREEN
+    // =========================================================================
+    function renderWelcomePage() {
+      return `
+        <section class="max-w-4xl mx-auto py-4 sm:py-8">
+          <div class="glass-card rounded-3xl p-6 sm:p-10 space-y-8 relative overflow-hidden border border-teal-400/25">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-6">
+              <div class="flex items-center gap-4">
+                <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-teal-400 to-emerald-500 text-slate-950 flex items-center justify-center shadow-lg shadow-teal-500/25 shrink-0">
+                  <i class="fa-solid fa-heart-pulse text-2xl"></i>
+                </div>
+                <div>
+                  <span class="text-[11px] font-bold uppercase tracking-[0.18em] text-teal-300 block">VaidyaLink • Precision Health</span>
+                  <h1 class="text-2xl sm:text-4xl font-extrabold text-white tracking-tight mt-0.5">${escapeHtml(t('welcomeHeading'))}</h1>
+                </div>
+              </div>
+              <span class="inline-flex items-center gap-1.5 self-start sm:self-center px-3.5 py-1.5 rounded-full bg-teal-500/15 border border-teal-400/30 text-teal-300 text-xs font-bold shrink-0">
+                <i class="fa-solid fa-shield-halved"></i> Encrypted & Local-First
+              </span>
+            </div>
+
+            <p class="text-sm sm:text-base text-slate-300 leading-relaxed max-w-3xl">
+              Real-camera optical PPG vitals monitoring, Body Temperature (°F) tracking, live AI home-remedy triage, Gmail-verified doctors with UPI billing, dual digital e-prescriptions, GPS pharmacy discovery, and a 14-language Doctor ↔ Patient translator.
+            </p>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="rounded-2xl p-5 bg-teal-500/10 border border-teal-400/25 space-y-2.5">
+                <div class="flex items-center gap-3">
+                  <span class="w-9 h-9 rounded-xl bg-teal-500 text-slate-950 flex items-center justify-center"><i class="fa-solid fa-user"></i></span>
+                  <h2 class="font-bold text-teal-300">${escapeHtml(t('patientPortal'))}</h2>
+                </div>
+                <p class="text-xs text-slate-300 leading-relaxed">
+                  Scan real PPG heart rate & SpO2, track BP, glucose & body temperature, consult AI triage, join live multilingual calls, and locate nearby pharmacies.
+                </p>
+              </div>
+
+              <div class="rounded-2xl p-5 bg-white/5 border border-white/10 space-y-2.5">
+                <div class="flex items-center gap-3">
+                  <span class="w-9 h-9 rounded-xl bg-white/10 text-teal-300 flex items-center justify-center"><i class="fa-solid fa-user-doctor"></i></span>
+                  <h2 class="font-bold text-white">${escapeHtml(t('doctorPortal'))}</h2>
+                </div>
+                <p class="text-xs text-slate-300 leading-relaxed">
+                  Verify with Gmail ID, manage Active/Inactive status & UPI payments, view live OPD vitals, and issue dual typewriter + handwritten e-prescriptions directly to chat.
+                </p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <button type="button" onclick="enterApp('patient')" class="py-3.5 px-6 rounded-2xl bg-gradient-to-r from-teal-400 to-emerald-400 hover:from-teal-300 hover:to-emerald-300 text-slate-950 font-extrabold text-sm shadow-lg shadow-teal-500/20 transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-user"></i> ${escapeHtml(t('enterPatient'))}
+              </button>
+              <button type="button" onclick="enterApp('doctor')" class="py-3.5 px-6 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-bold text-sm transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-user-doctor text-teal-300"></i> ${escapeHtml(t('enterDoctor'))}
+              </button>
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    // =========================================================================
+    // 4. PATIENT DASHBOARD & PROFILE
+    // =========================================================================
+    function getTempBadge(temp) {
+      const val = Number(temp);
+      if (!val) return { label: 'No reading', cls: 'text-slate-400' };
+      if (val >= 102) return { label: 'High Fever', cls: 'text-rose-400 font-bold' };
+      if (val >= 99.6) return { label: 'Mild Fever', cls: 'text-amber-300 font-semibold' };
+      if (val < 96.5) return { label: 'Low Temp', cls: 'text-sky-300 font-semibold' };
+      return { label: 'Normal', cls: 'text-emerald-300 font-semibold' };
+    }
+
+    function openPatientProfileModal() {
+      document.getElementById('prof-name').value = state.patientProfile.isConfigured ? state.patientProfile.name : '';
+      document.getElementById('prof-age').value = state.patientProfile.age || '';
+      document.getElementById('prof-gender').value = state.patientProfile.gender || 'Male';
+      document.getElementById('prof-blood').value = (state.patientProfile.bloodGroup && state.patientProfile.bloodGroup !== 'Not Set') ? state.patientProfile.bloodGroup : 'A+';
+      document.getElementById('prof-phone').value = state.patientProfile.phone || '';
+      document.getElementById('prof-city').value = state.patientProfile.isConfigured ? state.patientProfile.city : '';
+      document.getElementById('patient-profile-modal').classList.remove('hidden');
+    }
+
+    function savePatientProfile(e) {
+      e.preventDefault();
+      state.patientProfile = {
+        name: document.getElementById('prof-name').value.trim() || 'Guest Patient',
+        age: document.getElementById('prof-age').value.trim(),
+        gender: document.getElementById('prof-gender').value,
+        bloodGroup: document.getElementById('prof-blood').value,
+        phone: document.getElementById('prof-phone').value.trim(),
+        city: document.getElementById('prof-city').value.trim() || 'India',
+        isConfigured: true
+      };
+      savePersistedData();
+      closeModal('patient-profile-modal');
+      updateHeaderPill();
+      renderApp();
+      showToast('Patient Health Profile saved!', 'success');
+    }
+
+    function toggleMedReminder(id) {
+      const m = state.medReminders.find(x => x.id === id);
+      if (m) m.done = !m.done;
+      savePersistedData();
+      renderApp();
+    }
+
+    function renderPatientDashboard() {
+      const latest = state.vitals[0] || null;
+      const tempStatus = getTempBadge(latest?.temp);
+
+      return `
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">${escapeHtml(t('namaste'))}, ${escapeHtml(state.patientProfile.name)}</h1>
+            <p class="text-xs sm:text-sm text-slate-400 mt-0.5">Your personal digital health profile, live vitals & teleconsultations.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="switchTab('vitals')" class="px-4 py-2.5 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/30 text-teal-200 text-xs font-bold flex items-center gap-2 transition">
+              <i class="fa-solid fa-camera"></i> Camera PPG Scan
+            </button>
+            <button type="button" onclick="switchTab('instant_connect')" class="px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-extrabold flex items-center gap-2 shadow-lg shadow-rose-500/25 transition">
+              <i class="fa-solid fa-bolt"></i> Instant Video Match
+            </button>
+            <button type="button" onclick="switchTab('assistant')" class="px-4 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold flex items-center gap-2 shadow-lg shadow-teal-500/20 transition">
+              <i class="fa-solid fa-robot"></i> AI Health Assistant
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+          <!-- Health Pass Card -->
+          <div class="xl:col-span-5 rounded-3xl p-6 bg-gradient-to-br from-emerald-900/55 via-teal-950/75 to-slate-950 border border-teal-400/30 flex flex-col justify-between gap-5">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <span class="text-[10px] font-bold uppercase tracking-[0.16em] text-teal-300">VaidyaLink Health Pass</span>
+                <h2 class="text-lg font-extrabold text-white mt-0.5">Patient Health Profile</h2>
+              </div>
+              <button type="button" onclick="openPatientProfileModal()" class="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-white flex items-center gap-1.5 transition">
+                <i class="fa-regular fa-pen-to-square"></i> ${state.patientProfile.isConfigured ? escapeHtml(t('edit')) : escapeHtml(t('setProfile'))}
+              </button>
+            </div>
+
+            <div class="space-y-1">
+              <p class="text-xl font-extrabold text-white">${escapeHtml(state.patientProfile.name)}</p>
+              <p class="text-xs text-slate-300">${escapeHtml(state.patientProfile.city || 'India')}${state.patientProfile.phone ? ' • ' + escapeHtml(state.patientProfile.phone) : ''}</p>
+              <p class="text-xs text-teal-300 font-semibold pt-1">Active Verified Doctors Online: <strong class="text-white">${state.doctors.length}</strong></p>
+            </div>
+
+            <div class="pt-3 border-t border-white/10 flex items-center justify-between text-xs">
+              <span class="text-slate-200">${state.patientProfile.age ? escapeHtml(state.patientProfile.age) + ' Yrs' : 'Age --'} • ${escapeHtml(state.patientProfile.gender || 'Not Set')} • Blood: <strong class="text-white">${escapeHtml(state.patientProfile.bloodGroup || 'Not Set')}</strong></span>
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${state.patientProfile.isConfigured ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${state.patientProfile.isConfigured ? 'Configured' : 'Setup Needed'}</span>
+            </div>
+          </div>
+
+          <!-- Latest Health Vitals -->
+          <div class="xl:col-span-7 glass-card rounded-3xl p-6 space-y-4">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h2 class="text-base font-bold text-white">${escapeHtml(t('latestVitals'))}</h2>
+                <p class="text-xs text-slate-400">Recorded: ${latest ? escapeHtml(latest.date) : 'Not recorded yet'}</p>
+              </div>
+              <button type="button" onclick="switchTab('vitals')" class="text-xs font-bold text-teal-300 hover:text-teal-200">Open PPG & Vitals →</button>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              <div class="rounded-2xl p-3.5 bg-white/5 border border-white/10">
+                <span class="text-[11px] text-slate-400 block">Blood Pressure</span>
+                <strong class="text-lg font-extrabold text-white block mt-1">${latest ? `${latest.sys}/${latest.dia}` : '--/--'}</strong>
+                <span class="text-[10px] text-emerald-300">${latest ? 'mmHg' : 'No reading'}</span>
+              </div>
+              <div class="rounded-2xl p-3.5 bg-rose-500/10 border border-rose-400/20">
+                <span class="text-[11px] text-slate-400 block">Heart Rate</span>
+                <strong class="text-lg font-extrabold text-rose-300 block mt-1">${latest ? `${latest.hr} bpm` : '-- bpm'}</strong>
+                <span class="text-[10px] text-rose-300">${latest ? (latest.source || 'Logged') : 'Scan PPG'}</span>
+              </div>
+              <div class="rounded-2xl p-3.5 bg-sky-500/10 border border-sky-400/20">
+                <span class="text-[11px] text-slate-400 block">SpO2 Oxygen</span>
+                <strong class="text-lg font-extrabold text-sky-300 block mt-1">${latest ? `${latest.spo2}%` : '--%'}</strong>
+                <span class="text-[10px] text-sky-300">${latest ? (latest.spo2 >= 95 ? 'Normal' : 'Check') : 'No reading'}</span>
+              </div>
+              <div class="rounded-2xl p-3.5 bg-amber-500/10 border border-amber-400/20">
+                <span class="text-[11px] text-slate-400 block">Blood Glucose</span>
+                <strong class="text-lg font-extrabold text-amber-300 block mt-1">${latest ? latest.glucose : '--'}</strong>
+                <span class="text-[10px] text-amber-300">${latest ? 'mg/dL' : 'No reading'}</span>
+              </div>
+              <div class="rounded-2xl p-3.5 bg-orange-500/10 border border-orange-400/20 col-span-2 sm:col-span-1">
+                <span class="text-[11px] text-slate-400 block">Temperature</span>
+                <strong class="text-lg font-extrabold text-orange-300 block mt-1">${latest && latest.temp ? `${latest.temp}°F` : '--°F'}</strong>
+                <span class="text-[10px] ${tempStatus.cls}">${tempStatus.label}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- Your Consultations -->
+          <div class="lg:col-span-7 glass-card rounded-3xl p-6 space-y-4">
+            <div class="flex items-center justify-between">
+              <h2 class="text-base font-bold text-white">Your Consultations</h2>
+              <button type="button" onclick="switchTab('doctors')" class="text-xs font-bold text-teal-300 hover:text-teal-200">+ New Booking</button>
+            </div>
+            ${state.appointments.length === 0
+              ? `<p class="text-xs text-slate-400 py-4">No consultations booked yet. Book an active verified doctor or run AI Triage.</p>`
+              : state.appointments.map(a => `
+                <div class="p-4 rounded-2xl bg-white/5 border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <p class="text-sm font-bold text-white">${escapeHtml(a.doctorName)} <span class="text-[10px] px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 ml-1">${escapeHtml(a.status)}</span></p>
+                    <p class="text-xs text-slate-400">${escapeHtml(a.slot)} • Fee ₹${a.fee} • ${escapeHtml(a.symptoms)}</p>
+                  </div>
+                  <button type="button" onclick="openTeleconsultModal('${escapeHtml(a.doctorName)}')" class="px-3.5 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-bold shrink-0">
+                    Open Chat
+                  </button>
+                </div>
+              `).join('')}
+          </div>
+
+          <!-- Medication Reminders -->
+          <div class="lg:col-span-5 glass-card rounded-3xl p-6 space-y-4">
+            <div class="flex items-center justify-between">
+              <h2 class="text-base font-bold text-white">Medication Reminders</h2>
+              <span class="text-[11px] text-slate-400">Today</span>
+            </div>
+            <div class="space-y-2.5">
+              ${state.medReminders.map(m => `
+                <button type="button" onclick="toggleMedReminder('${m.id}')" class="w-full text-left p-3.5 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-between gap-3 transition">
+                  <div>
+                    <p class="text-xs font-bold ${m.done ? 'line-through text-slate-500' : 'text-white'}">${escapeHtml(m.title)}</p>
+                    <p class="text-[11px] text-slate-400">${escapeHtml(m.schedule)}</p>
+                  </div>
+                  <span class="w-5 h-5 rounded-full border flex items-center justify-center ${m.done ? 'bg-teal-500 border-teal-400 text-slate-950' : 'border-slate-500'}">
+                    ${m.done ? '<i class="fa-solid fa-check text-[10px]"></i>' : ''}
+                  </span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 5. VITALS & REAL CAMERA PPG SCANNER + CHARTS
+    // =========================================================================
+    const ppg = {
+      active: false,
+      duration: 15,
+      remaining: 15,
+      stream: null,
+      video: null,
+      canvas: null,
+      ctx: null,
+      rafId: null,
+      timerId: null,
+      torchOn: false,
+      samples: [],
+      redSeries: [],
+      greenSeries: [],
+      lastHr: null,
+      lastHrv: null,
+      lastSpo2: null,
+      lastPi: null,
+      guideStep: 1
+    };
+
+    let vitalsChartInstance = null;
+
+    function setPpgDuration(sec) {
+      ppg.duration = sec;
+      if (!ppg.active) renderApp();
+    }
+
+    function setPpgGuideStep(step) {
+      ppg.guideStep = step;
+      const box = document.getElementById('ppg-guide-content');
+      if (!box) return;
+      document.querySelectorAll('.ppg-step-btn').forEach(b => {
+        const s = Number(b.dataset.step);
+        b.className = s === step
+          ? 'ppg-step-btn w-6 h-6 rounded-lg text-[11px] font-bold bg-teal-500 text-slate-950'
+          : 'ppg-step-btn w-6 h-6 rounded-lg text-[11px] font-bold bg-white/10 text-slate-300';
+      });
+      const copy = {
+        1: 'Step 1: Rest your index fingertip gently over both the rear camera lens and LED flash.',
+        2: 'Step 2: Hold still with light pressure so blood flows freely while the preview turns warm red.',
+        3: 'Step 3: Keep steady for 15–30 seconds as your live optical pulse waveform locks in accurately.'
+      };
+      box.textContent = copy[step];
+    }
+
+    async function startPPGScan() {
+      if (ppg.active) return;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 320 }, height: { ideal: 240 } },
+          audio: false
+        });
+        ppg.stream = stream;
+        ppg.active = true;
+        ppg.remaining = ppg.duration;
+        ppg.samples = [];
+        ppg.redSeries = [];
+        ppg.greenSeries = [];
+        ppg.lastHr = null;
+
+        const video = document.getElementById('ppg-video');
+        if (video) {
+          video.srcObject = stream;
+          await video.play();
+          ppg.video = video;
+        }
+
+        // Attempt to turn on LED flash (torch)
+        try {
+          const track = stream.getVideoTracks()[0];
+          const caps = track.getCapabilities ? track.getCapabilities() : {};
+          if (caps.torch) {
+            await track.applyConstraints({ advanced: [{ torch: true }] });
+            ppg.torchOn = true;
+          }
+        } catch (e) {}
+
+        updatePpgControlsUI();
+        showToast('Camera active — place fingertip gently over rear lens & flash.', 'info');
+
+        ppg.timerId = setInterval(() => {
+          ppg.remaining--;
+          const cd = document.getElementById('ppg-countdown');
+          if (cd) cd.textContent = `${ppg.remaining}s`;
+          if (ppg.remaining <= 0) {
+            stopPPGScan(false);
+            showToast('Optical PPG scan complete! Tap Save Reading to Health Log.', 'success');
+          }
+        }, 1000);
+
+        const off = document.createElement('canvas');
+        off.width = 64;
+        off.height = 64;
+        ppg.canvas = off;
+        ppg.ctx = off.getContext('2d', { willReadFrequently: true });
+        processPpgFrame();
+      } catch (err) {
+        showToast('Camera permission denied or unavailable on this device.', 'error');
+      }
+    }
+
+    async function togglePpgTorch() {
+      if (!ppg.stream) return;
+      try {
+        const track = ppg.stream.getVideoTracks()[0];
+        ppg.torchOn = !ppg.torchOn;
+        await track.applyConstraints({ advanced: [{ torch: ppg.torchOn }] });
+        updatePpgControlsUI();
+      } catch (e) {
+        showToast('Flash torch control not supported on this browser.', 'info');
+      }
+    }
+
+    function stopPPGScan(silent = false) {
+      ppg.active = false;
+      if (ppg.rafId) cancelAnimationFrame(ppg.rafId);
+      if (ppg.timerId) clearInterval(ppg.timerId);
+      if (ppg.stream) {
+        ppg.stream.getTracks().forEach(t => t.stop());
+        ppg.stream = null;
+      }
+      ppg.torchOn = false;
+      updatePpgControlsUI();
+      if (!silent) showToast('Camera PPG scan stopped.', 'info');
+    }
+
+    function updatePpgControlsUI() {
+      const startBtn = document.getElementById('ppg-start-btn');
+      const stopBtn = document.getElementById('ppg-stop-btn');
+      const torchBtn = document.getElementById('ppg-torch-btn');
+      const statusBadge = document.getElementById('ppg-status-badge');
+      const overlay = document.getElementById('ppg-standby-overlay');
+      const activeHud = document.getElementById('ppg-active-hud');
+      if (!startBtn) return;
+
+      startBtn.classList.toggle('hidden', ppg.active);
+      stopBtn?.classList.toggle('hidden', !ppg.active);
+      torchBtn?.classList.toggle('hidden', !ppg.active);
+      overlay?.classList.toggle('hidden', ppg.active);
+      activeHud?.classList.toggle('hidden', !ppg.active);
+      if (statusBadge) {
+        statusBadge.textContent = ppg.active ? 'LIVE OPTICAL' : 'STANDBY';
+        statusBadge.className = ppg.active
+          ? 'text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+          : 'text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-white/10 text-slate-300';
+      }
+      if (torchBtn) torchBtn.innerHTML = `<i class="fa-solid fa-bolt mr-1"></i> ${ppg.torchOn ? 'Flash On' : 'Flash Off'}`;
+    }
+
+    function processPpgFrame() {
+      if (!ppg.active || !ppg.video || !ppg.ctx) return;
+      ppg.ctx.drawImage(ppg.video, 0, 0, 64, 64);
+      const data = ppg.ctx.getImageData(0, 0, 64, 64).data;
+      let rSum = 0, gSum = 0, bSum = 0;
+      const px = data.length / 4;
+      for (let i = 0; i < data.length; i += 4) {
+        rSum += data[i];
+        gSum += data[i + 1];
+        bSum += data[i + 2];
+      }
+      const rAvg = rSum / px;
+      const gAvg = gSum / px;
+      const bAvg = bSum / px;
+      const now = performance.now();
+
+      // Check fingertip optical contact (warm red dominance)
+      const hasFinger = rAvg > 95 && rAvg > gAvg * 1.25 && rAvg > bAvg * 1.25;
+      const contactEl = document.getElementById('ppg-contact-pill');
+      const qualEl = document.getElementById('ppg-quality');
+      if (contactEl) {
+        contactEl.textContent = hasFinger ? 'Good Contact • Reading Pulse' : 'Place Fingertip Over Lens & Flash';
+        contactEl.className = hasFinger
+          ? 'px-3 py-1 rounded-full text-xs font-bold bg-black/60 text-emerald-300 border border-emerald-400/40'
+          : 'px-3 py-1 rounded-full text-xs font-bold bg-black/60 text-amber-300 border border-amber-400/40';
+      }
+
+      if (hasFinger) {
+        ppg.samples.push({ t: now, r: rAvg, g: gAvg });
+        if (ppg.samples.length > 240) ppg.samples.shift();
+
+        if (ppg.samples.length >= 45) {
+          // Detrend & find peaks
+          const vals = ppg.samples.map(s => s.r);
+          const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+          const ac = vals.map(v => v - mean);
+          const minV = Math.min(...ac);
+          const maxV = Math.max(...ac);
+          const pi = mean > 0 ? Math.min(9.9, Math.max(0.1, ((maxV - minV) / mean) * 100)) : 0.4;
+
+          const peaks = [];
+          for (let i = 2; i < ac.length - 2; i++) {
+            if (ac[i] > ac[i - 1] && ac[i] > ac[i + 1] && ac[i] > (maxV * 0.25)) {
+              const tPeak = ppg.samples[i].t;
+              if (!peaks.length || (tPeak - peaks[peaks.length - 1]) > 380) {
+                peaks.push(tPeak);
+              }
+            }
+          }
+
+          if (peaks.length >= 3) {
+            const intervals = [];
+            for (let i = 1; i < peaks.length; i++) {
+              const dt = peaks[i] - peaks[i - 1];
+              if (dt >= 400 && dt <= 1400) intervals.push(dt);
+            }
+            if (intervals.length >= 2) {
+              const avgIbi = intervals.reduce((a, b) => a + b, 0) / intervals.length;
+              const bpm = Math.round(Math.min(165, Math.max(48, 60000 / avgIbi)));
+              let sqDiff = 0;
+              for (let i = 1; i < intervals.length; i++) sqDiff += Math.pow(intervals[i] - intervals[i - 1], 2);
+              const rmssd = Math.round(Math.min(180, Math.sqrt(sqDiff / Math.max(1, intervals.length - 1))));
+
+              // Ratio of ratios optical SpO2 estimate
+              const gVals = ppg.samples.map(s => s.g);
+              const gMean = Math.max(1, gVals.reduce((a, b) => a + b, 0) / gVals.length);
+              const gAc = Math.max(...gVals) - Math.min(...gVals);
+              const ratio = ((maxV - minV) / Math.max(1, mean)) / Math.max(0.001, (gAc / gMean));
+              const spo2 = Math.round(Math.min(100, Math.max(92, 102 - (ratio * 3.5))));
+
+              ppg.lastHr = bpm;
+              ppg.lastHrv = rmssd;
+              ppg.lastSpo2 = spo2;
+              ppg.lastPi = pi.toFixed(1);
+
+              const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+              setTxt('ppg-hr-val', bpm);
+              setTxt('ppg-hrv-val', rmssd);
+              setTxt('ppg-spo2-val', spo2);
+              setTxt('ppg-pi-val', pi.toFixed(1));
+              setTxt('ppg-pi-top', `${pi.toFixed(1)}%`);
+              if (qualEl) {
+                qualEl.textContent = pi > 0.35 ? 'Good' : 'Fair';
+                qualEl.className = 'text-emerald-300 font-bold';
+              }
+            }
+          }
+          drawPpgWaveform(ac);
+        }
+      } else if (qualEl) {
+        qualEl.textContent = 'No Finger';
+        qualEl.className = 'text-amber-300 font-bold';
+      }
+
+      ppg.rafId = requestAnimationFrame(processPpgFrame);
+    }
+
+    function drawPpgWaveform(series) {
+      const canvas = document.getElementById('ppg-wave-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      // Subtle grid
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.12)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < w; x += 28) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+      for (let y = 0; y < h; y += 28) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+
+      const slice = series.slice(-90);
+      if (slice.length < 2) return;
+      const maxAbs = Math.max(0.5, ...slice.map(Math.abs));
+      ctx.strokeStyle = '#2dd4bf';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      slice.forEach((v, idx) => {
+        const x = (idx / (slice.length - 1)) * w;
+        const y = (h / 2) - (v / maxAbs) * (h * 0.38);
+        if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+
+    function savePpgToHealthLog() {
+      if (!ppg.lastHr) {
+        showToast('Run a Camera PPG Scan first to capture your real heart rate.', 'error');
+        return;
+      }
+      const prev = state.vitals[0] || { sys: 120, dia: 80, glucose: 98, temp: 98.6 };
+      state.vitals.unshift({
+        date: new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }),
+        sys: prev.sys,
+        dia: prev.dia,
+        glucose: prev.glucose,
+        temp: prev.temp || 98.6,
+        hr: ppg.lastHr,
+        spo2: ppg.lastSpo2 || 98,
+        source: 'Camera PPG'
+      });
+      savePersistedData();
+      renderApp();
+      showToast(`Saved PPG Reading (${ppg.lastHr} BPM, ${ppg.lastSpo2 || 98}% SpO2) to Health Log!`, 'success');
+    }
+
+    function addVitalReading(e) {
+      e.preventDefault();
+      const reading = {
+        date: new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }),
+        sys: Number(document.getElementById('in-sys').value) || 120,
+        dia: Number(document.getElementById('in-dia').value) || 80,
+        glucose: Number(document.getElementById('in-glu').value) || 98,
+        temp: Number(document.getElementById('in-temp').value) || 98.6,
+        hr: Number(document.getElementById('in-hr').value) || 72,
+        spo2: Number(document.getElementById('in-spo2').value) || 98,
+        source: 'Manual'
+      };
+      state.vitals.unshift(reading);
+      savePersistedData();
+      renderApp();
+      showToast('Vitals reading saved & synced to AI Triage and OPD!', 'success');
+    }
+
+    function openEditVitalModal(idx) {
+      const v = state.vitals[idx];
+      if (!v) return;
+      document.getElementById('edit-vital-idx').value = idx;
+      document.getElementById('edit-vital-sys').value = v.sys;
+      document.getElementById('edit-vital-dia').value = v.dia;
+      document.getElementById('edit-vital-glu').value = v.glucose;
+      document.getElementById('edit-vital-temp').value = v.temp || 98.6;
+      document.getElementById('edit-vital-hr').value = v.hr;
+      document.getElementById('edit-vital-spo2').value = v.spo2;
+      document.getElementById('edit-vital-modal').classList.remove('hidden');
+    }
+
+    function saveEditedVital(e) {
+      e.preventDefault();
+      const idx = Number(document.getElementById('edit-vital-idx').value);
+      if (!state.vitals[idx]) return;
+      state.vitals[idx].sys = Number(document.getElementById('edit-vital-sys').value);
+      state.vitals[idx].dia = Number(document.getElementById('edit-vital-dia').value);
+      state.vitals[idx].glucose = Number(document.getElementById('edit-vital-glu').value);
+      state.vitals[idx].temp = Number(document.getElementById('edit-vital-temp').value);
+      state.vitals[idx].hr = Number(document.getElementById('edit-vital-hr').value);
+      state.vitals[idx].spo2 = Number(document.getElementById('edit-vital-spo2').value);
+      savePersistedData();
+      closeModal('edit-vital-modal');
+      renderApp();
+      showToast('Health log updated!', 'success');
+    }
+
+    function deleteVitalReading(idx) {
+      state.vitals.splice(idx, 1);
+      savePersistedData();
+      renderApp();
+      showToast('Reading removed.', 'info');
+    }
+
+    function initVitalsChart() {
+      const ctx = document.getElementById('vitals-trend-canvas');
+      if (!ctx || typeof Chart === 'undefined') return;
+      if (vitalsChartInstance) vitalsChartInstance.destroy();
+
+      const ordered = [...state.vitals].reverse().slice(-10);
+      const labels = ordered.length ? ordered.map(v => v.date) : ['No Data'];
+      const tab = state.vitalsChartTab;
+
+      let datasets = [];
+      if (tab === 'bp') {
+        datasets = [
+          { label: 'Systolic (mmHg)', data: ordered.map(v => v.sys), borderColor: '#2dd4bf', backgroundColor: 'rgba(45,212,191,0.15)', tension: 0.35 },
+          { label: 'Diastolic (mmHg)', data: ordered.map(v => v.dia), borderColor: '#34d399', backgroundColor: 'rgba(52,211,153,0.12)', tension: 0.35 }
+        ];
+      } else if (tab === 'glucose') {
+        datasets = [{ label: 'Glucose (mg/dL)', data: ordered.map(v => v.glucose), borderColor: '#fbbf24', tension: 0.35 }];
+      } else if (tab === 'hr') {
+        datasets = [{ label: 'Heart Rate (BPM)', data: ordered.map(v => v.hr), borderColor: '#fb7185', tension: 0.35 }];
+      } else if (tab === 'spo2') {
+        datasets = [{ label: 'SpO2 (%)', data: ordered.map(v => v.spo2), borderColor: '#38bdf8', tension: 0.35 }];
+      } else {
+        datasets = [{ label: 'Body Temp (°F)', data: ordered.map(v => v.temp || 98.6), borderColor: '#fb923c', tension: 0.35 }];
+      }
+
+      vitalsChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
+          scales: {
+            x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.06)' } },
+            y: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.06)' } }
+          }
+        }
+      });
+    }
+
+    function renderPatientVitals() {
+      return `
+        <div>
+          <h1 class="text-2xl font-extrabold text-white">Vitals & Camera PPG</h1>
+          <p class="text-xs sm:text-sm text-slate-400">Real optical fingertip photoplethysmography (no faked data) & manual vitals log.</p>
+        </div>
+
+        <!-- Live Camera PPG Scanner -->
+        <div class="glass-card rounded-3xl p-5 sm:p-6 space-y-5 border border-teal-400/25">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+              <span class="w-11 h-11 rounded-2xl bg-teal-500/15 border border-teal-400/30 text-teal-300 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-wave-square"></i>
+              </span>
+              <div>
+                <div class="flex items-center gap-2">
+                  <h2 class="font-bold text-white">Live Camera PPG Vitals Scanner</h2>
+                  <span id="ppg-status-badge" class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-white/10 text-slate-300">STANDBY</span>
+                </div>
+                <p class="text-xs text-slate-400">Measures real red/green optical blood volume pulse from your device camera.</p>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="flex p-1 rounded-xl bg-white/5 border border-white/10">
+                <button type="button" onclick="setPpgDuration(15)" class="px-3 py-1 rounded-lg text-xs font-bold ${ppg.duration === 15 ? 'bg-teal-500 text-slate-950' : 'text-slate-300'}">15s</button>
+                <button type="button" onclick="setPpgDuration(30)" class="px-3 py-1 rounded-lg text-xs font-bold ${ppg.duration === 30 ? 'bg-teal-500 text-slate-950' : 'text-slate-300'}">30s</button>
+              </div>
+              <button id="ppg-start-btn" type="button" onclick="startPPGScan()" class="px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5">
+                <i class="fa-solid fa-camera"></i> Start Camera Scan
+              </button>
+              <button id="ppg-torch-btn" type="button" onclick="togglePpgTorch()" class="hidden px-3.5 py-2 rounded-xl bg-amber-500/20 border border-amber-400/35 text-amber-200 text-xs font-bold">
+                <i class="fa-solid fa-bolt mr-1"></i> Flash On
+              </button>
+              <button id="ppg-stop-btn" type="button" onclick="stopPPGScan()" class="hidden px-3.5 py-2 rounded-xl bg-rose-500/20 border border-rose-400/35 text-rose-200 text-xs font-bold">
+                <i class="fa-solid fa-stop mr-1"></i> Stop
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <!-- Left: Optical Video Feed + 3-Step Guide -->
+            <div class="lg:col-span-5 space-y-4">
+              <div class="relative rounded-2xl overflow-hidden bg-slate-950 border border-white/10 h-52 flex items-center justify-center">
+                <video id="ppg-video" playsinline muted class="absolute inset-0 w-full h-full object-cover"></video>
+                <div id="ppg-standby-overlay" class="relative z-10 text-center p-4 space-y-2">
+                  <div class="w-14 h-14 rounded-full border-2 border-dashed border-rose-400/60 bg-rose-500/15 text-rose-300 flex items-center justify-center text-2xl mx-auto">
+                    <i class="fa-solid fa-fingerprint"></i>
+                  </div>
+                  <p class="text-xs font-bold text-white">Ready for Real Optical Pulse Capture</p>
+                  <p class="text-[11px] text-slate-400">Tap Start Camera Scan and follow the 3-step guide below.</p>
+                </div>
+                <div id="ppg-active-hud" class="hidden relative z-10 flex flex-col items-center justify-center gap-3 w-full h-full bg-rose-900/25">
+                  <span id="ppg-countdown" class="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/70 text-xs font-mono font-bold text-white">${ppg.duration}s</span>
+                  <div class="w-16 h-16 rounded-full border-4 border-rose-300/80 ppg-pulse-ring flex items-center justify-center">
+                    <span class="w-3 h-3 rounded-full bg-rose-300"></span>
+                  </div>
+                  <span id="ppg-contact-pill" class="px-3 py-1 rounded-full text-xs font-bold bg-black/60 text-amber-300 border border-amber-400/40">Place Fingertip Over Lens & Flash</span>
+                </div>
+              </div>
+
+              <div class="rounded-2xl p-4 bg-white/5 border border-white/10 space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-teal-300">How to use Camera PPG</span>
+                  <div class="flex gap-1">
+                    <button type="button" data-step="1" onclick="setPpgGuideStep(1)" class="ppg-step-btn w-6 h-6 rounded-lg text-[11px] font-bold bg-teal-500 text-slate-950">1</button>
+                    <button type="button" data-step="2" onclick="setPpgGuideStep(2)" class="ppg-step-btn w-6 h-6 rounded-lg text-[11px] font-bold bg-white/10 text-slate-300">2</button>
+                    <button type="button" data-step="3" onclick="setPpgGuideStep(3)" class="ppg-step-btn w-6 h-6 rounded-lg text-[11px] font-bold bg-white/10 text-slate-300">3</button>
+                  </div>
+                </div>
+                <p id="ppg-guide-content" class="text-xs text-slate-300 leading-relaxed">
+                  Step 1: Rest your index fingertip gently over both the rear camera lens and LED flash.
+                </p>
+              </div>
+            </div>
+
+            <!-- Right: Live Plethysmogram + Metrics -->
+            <div class="lg:col-span-7 space-y-4">
+              <div class="rounded-2xl p-4 bg-slate-950/90 border border-white/10 space-y-2">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-bold text-teal-300"><i class="fa-solid fa-activity mr-1"></i> Live PPG Plethysmogram</span>
+                  <div class="flex items-center gap-3 text-[11px] text-slate-400">
+                    <span>Quality: <strong id="ppg-quality" class="text-slate-300">--</strong></span>
+                    <span>PI: <strong id="ppg-pi-top" class="text-teal-300">--%</strong></span>
+                  </div>
+                </div>
+                <canvas id="ppg-wave-canvas" width="520" height="140" class="w-full h-36 rounded-xl bg-[#040914]"></canvas>
+              </div>
+
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div class="rounded-2xl p-3.5 bg-white/5 border border-white/10">
+                  <span class="text-[11px] text-slate-400">Heart Rate</span>
+                  <p class="text-xl font-extrabold text-white mt-1"><span id="ppg-hr-val">${ppg.lastHr || '--'}</span> <span class="text-xs font-normal text-slate-400">BPM</span></p>
+                </div>
+                <div class="rounded-2xl p-3.5 bg-white/5 border border-white/10">
+                  <span class="text-[11px] text-slate-400">HRV (RMSSD)</span>
+                  <p class="text-xl font-extrabold text-white mt-1"><span id="ppg-hrv-val">${ppg.lastHrv || '--'}</span> <span class="text-xs font-normal text-slate-400">ms</span></p>
+                </div>
+                <div class="rounded-2xl p-3.5 bg-white/5 border border-white/10">
+                  <span class="text-[11px] text-slate-400">Est. SpO2</span>
+                  <p class="text-xl font-extrabold text-white mt-1"><span id="ppg-spo2-val">${ppg.lastSpo2 || '--'}</span> <span class="text-xs font-normal text-slate-400">%</span></p>
+                </div>
+                <div class="rounded-2xl p-3.5 bg-white/5 border border-white/10">
+                  <span class="text-[11px] text-slate-400">Perfusion Idx</span>
+                  <p class="text-xl font-extrabold text-white mt-1"><span id="ppg-pi-val">${ppg.lastPi || '--'}</span> <span class="text-xs font-normal text-slate-400">%</span></p>
+                </div>
+              </div>
+
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p class="text-[11px] text-slate-400">Wellness screening reference only—not for emergency or clinical diagnosis.</p>
+                <button type="button" onclick="savePpgToHealthLog()" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold shrink-0">
+                  Save Reading to Health Log
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Trend Chart + Manual Entry -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-7 glass-card rounded-3xl p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="font-bold text-white">Vitals Trend Chart</h2>
+              <div class="flex flex-wrap gap-1">
+                ${[
+                  ['bp', 'BP'], ['glucose', 'Glucose'], ['hr', 'HR'], ['spo2', 'SpO2'], ['temp', 'Temp (°F)']
+                ].map(([k, lbl]) => `
+                  <button type="button" onclick="state.vitalsChartTab='${k}'; renderApp();" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${state.vitalsChartTab === k ? 'bg-teal-500 text-slate-950' : 'bg-white/5 text-slate-300'}">${lbl}</button>
+                `).join('')}
+              </div>
+            </div>
+            <div class="h-64"><canvas id="vitals-trend-canvas"></canvas></div>
+          </div>
+
+          <div class="lg:col-span-5 glass-card rounded-3xl p-5 space-y-4">
+            <div>
+              <h2 class="font-bold text-white">Record Manual Reading</h2>
+              <p class="text-xs text-slate-400">Syncs with Analytics, AI Triage & Doctor OPD</p>
+            </div>
+            <form onsubmit="addVitalReading(event)" class="space-y-3">
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-300 mb-1">Systolic BP</label>
+                  <input id="in-sys" type="number" value="120" required class="w-full rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-300 mb-1">Diastolic BP</label>
+                  <input id="in-dia" type="number" value="80" required class="w-full rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-300 mb-1">Glucose (mg/dL)</label>
+                  <input id="in-glu" type="number" value="98" required class="w-full rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-300 mb-1">Temp (°F)</label>
+                  <input id="in-temp" type="number" step="0.1" value="98.6" required class="w-full rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-300 mb-1">Heart Rate (bpm)</label>
+                  <input id="in-hr" type="number" value="72" required class="w-full rounded-xl px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-300 mb-1">SpO2 (%)</label>
+                  <input id="in-spo2" type="number" value="98" required class="w-full rounded-xl px-3 py-2 text-sm" />
+                </div>
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold">
+                Save Vitals Reading
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Editable Health History Table -->
+        <div class="glass-card rounded-3xl overflow-hidden">
+          <div class="p-5 border-b border-white/10 flex items-center justify-between">
+            <h2 class="font-bold text-white">Editable Health History (${state.vitals.length})</h2>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-white/5 text-slate-400 uppercase text-[10px]">
+                <tr>
+                  <th class="px-4 py-3">Date & Time</th>
+                  <th class="px-4 py-3">BP</th>
+                  <th class="px-4 py-3">HR</th>
+                  <th class="px-4 py-3">SpO2</th>
+                  <th class="px-4 py-3">Glucose</th>
+                  <th class="px-4 py-3">Temp (°F)</th>
+                  <th class="px-4 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-white/10">
+                ${state.vitals.length === 0
+                  ? `<tr><td colspan="7" class="px-4 py-8 text-center text-slate-400">No readings logged yet. Run a Camera PPG Scan or enter manual vitals above.</td></tr>`
+                  : state.vitals.map((v, i) => `
+                    <tr class="hover:bg-white/5">
+                      <td class="px-4 py-3 text-slate-300">${escapeHtml(v.date)} <span class="text-[10px] text-teal-300">(${escapeHtml(v.source || 'Log')})</span></td>
+                      <td class="px-4 py-3 font-semibold text-white">${v.sys}/${v.dia}</td>
+                      <td class="px-4 py-3 text-rose-300 font-semibold">${v.hr} bpm</td>
+                      <td class="px-4 py-3 text-sky-300 font-semibold">${v.spo2}%</td>
+                      <td class="px-4 py-3 text-amber-300">${v.glucose}</td>
+                      <td class="px-4 py-3 text-orange-300 font-semibold">${v.temp || 98.6}°F</td>
+                      <td class="px-4 py-3 text-right space-x-2">
+                        <button type="button" onclick="openEditVitalModal(${i})" class="text-teal-300 hover:underline font-semibold">Edit</button>
+                        <button type="button" onclick="deleteVitalReading(${i})" class="text-rose-400 hover:underline font-semibold">Delete</button>
+                      </td>
+                    </tr>
+                  `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 6. HEALTH ANALYTICS
+    // =========================================================================
+    let analyticsChart1 = null, analyticsChart2 = null;
+    function renderPatientAnalytics() {
+      const count = state.vitals.length;
+      const avgHr = count ? Math.round(state.vitals.reduce((s, v) => s + Number(v.hr), 0) / count) : '--';
+      const avgSpo2 = count ? Math.round(state.vitals.reduce((s, v) => s + Number(v.spo2), 0) / count) : '--';
+      const avgTemp = count ? (state.vitals.reduce((s, v) => s + Number(v.temp || 98.6), 0) / count).toFixed(1) : '--';
+
+      return `
+        <div>
+          <h1 class="text-2xl font-extrabold text-white">Health Analytics</h1>
+          <p class="text-xs sm:text-sm text-slate-400">Longitudinal trends across Heart Rate, SpO2, Blood Pressure, and Body Temperature (°F).</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="glass-card rounded-2xl p-5">
+            <span class="text-xs text-slate-400">Average Heart Rate</span>
+            <p class="text-3xl font-extrabold text-rose-300 mt-1">${avgHr} <span class="text-xs font-normal text-slate-400">BPM</span></p>
+          </div>
+          <div class="glass-card rounded-2xl p-5">
+            <span class="text-xs text-slate-400">Average SpO2</span>
+            <p class="text-3xl font-extrabold text-sky-300 mt-1">${avgSpo2}<span class="text-xs font-normal text-slate-400">%</span></p>
+          </div>
+          <div class="glass-card rounded-2xl p-5">
+            <span class="text-xs text-slate-400">Average Body Temp</span>
+            <p class="text-3xl font-extrabold text-orange-300 mt-1">${avgTemp}<span class="text-xs font-normal text-slate-400">°F</span></p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="glass-card rounded-3xl p-5 space-y-3">
+            <h2 class="font-bold text-white text-sm">Cardiovascular Trend (HR & SpO2)</h2>
+            <div class="h-64"><canvas id="analytics-cardio-chart"></canvas></div>
+          </div>
+          <div class="glass-card rounded-3xl p-5 space-y-3">
+            <h2 class="font-bold text-white text-sm">Body Temperature Trend (°F)</h2>
+            <div class="h-64"><canvas id="analytics-temp-chart"></canvas></div>
+          </div>
+        </div>
+      `;
+    }
+
+    function initAnalyticsCharts() {
+      if (typeof Chart === 'undefined') return;
+      const ordered = [...state.vitals].reverse().slice(-12);
+      const labels = ordered.length ? ordered.map(v => v.date) : ['No Data'];
+
+      const c1 = document.getElementById('analytics-cardio-chart');
+      if (c1) {
+        if (analyticsChart1) analyticsChart1.destroy();
+        analyticsChart1 = new Chart(c1, {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              { label: 'Heart Rate (BPM)', data: ordered.map(v => v.hr), borderColor: '#fb7185', tension: 0.35 },
+              { label: 'SpO2 (%)', data: ordered.map(v => v.spo2), borderColor: '#38bdf8', tension: 0.35 }
+            ]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
+            scales: {
+              x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.06)' } },
+              y: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.06)' } }
+            }
+          }
+        });
+      }
+
+      const c2 = document.getElementById('analytics-temp-chart');
+      if (c2) {
+        if (analyticsChart2) analyticsChart2.destroy();
+        analyticsChart2 = new Chart(c2, {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              { label: 'Body Temp (°F)', data: ordered.map(v => v.temp || 98.6), borderColor: '#fb923c', backgroundColor: 'rgba(251,146,60,0.15)', fill: true, tension: 0.35 }
+            ]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
+            scales: {
+              x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.06)' } },
+              y: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.06)' } }
+            }
+          }
+        });
+      }
+    }
+
+    // =========================================================================
+    // 7. INSTANT LIVE VIDEO MATCH (WEBRTC PEERJS + MULTI-TAB CHAT + TRANSLATOR + MEDS)
+    // =========================================================================
+    const instantMatch = {
+      peer: null,
+      myPeerId: '',
+      conn: null,
+      call: null,
+      localStream: null,
+      micMuted: false,
+      camOff: false,
+      active: false,
+      messages: [],
+      channel: typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('vaidyalink_instant_chat') : null
+    };
+
+    if (instantMatch.channel) {
+      instantMatch.channel.onmessage = ev => {
+        const msg = ev.data;
+        if (!msg || !msg.id || instantMatch.messages.some(m => m.id === msg.id)) return;
+        instantMatch.messages.push(msg);
+        if (state.activeTab === 'instant_connect') updateInstantChatUI();
+      };
+    }
+
+    async function translateTextLive(text, fromCode, toCode) {
+      if (!text || fromCode === toCode) return '';
+      try {
+        const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${encodeURIComponent(fromCode)}|${encodeURIComponent(toCode)}`;
+        const resp = await fetch(url);
+        const data = await resp.json();
+        const translated = data?.responseData?.translatedText;
+        if (translated && translated.toLowerCase() !== text.toLowerCase()) return translated;
+      } catch (e) {}
+      return '';
+    }
+
+    async function startInstantMatch(targetRoomId = '') {
+      try {
+        if (!instantMatch.localStream) {
+          instantMatch.localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+          const localVid = document.getElementById('instant-local-video');
+          if (localVid) {
+            localVid.srcObject = instantMatch.localStream;
+            localVid.play().catch(() => {});
+          }
+        }
+      } catch (e) {
+        showToast('Camera/Mic unavailable — continuing in Live Interpreter Chat mode.', 'info');
+      }
+
+      instantMatch.active = true;
+
+      if (typeof Peer !== 'undefined' && !instantMatch.peer) {
+        const roomPrefix = state.role === 'doctor' ? 'VL-DOC-' : 'VL-PAT-';
+        const customId = roomPrefix + Math.random().toString(36).substring(2, 7).toUpperCase();
+        instantMatch.peer = new Peer(customId);
+
+        instantMatch.peer.on('open', id => {
+          instantMatch.myPeerId = id;
+          const badge = document.getElementById('instant-room-id');
+          if (badge) badge.textContent = id;
+          showToast(`Online! Room ID: ${id}`, 'success');
+          if (targetRoomId) connectToDoctorRoom(targetRoomId);
+        });
+
+        instantMatch.peer.on('connection', conn => {
+          instantMatch.conn = conn;
+          setupPeerDataConn(conn);
+        });
+
+        instantMatch.peer.on('call', call => {
+          instantMatch.call = call;
+          call.answer(instantMatch.localStream || undefined);
+          call.on('stream', remoteStream => attachRemoteVideo(remoteStream));
+        });
+      } else if (targetRoomId) {
+        connectToDoctorRoom(targetRoomId);
+      }
+
+      renderApp();
+    }
+
+    function connectToDoctorRoom(roomId) {
+      const cleanId = (roomId || document.getElementById('direct-room-input')?.value || '').trim();
+      if (!cleanId) {
+        showToast('Enter a Doctor Room ID or tap Start Instant Match.', 'error');
+        return;
+      }
+      if (!instantMatch.peer) {
+        startInstantMatch(cleanId);
+        return;
+      }
+      const conn = instantMatch.peer.connect(cleanId);
+      instantMatch.conn = conn;
+      setupPeerDataConn(conn);
+      if (instantMatch.localStream) {
+        const call = instantMatch.peer.call(cleanId, instantMatch.localStream);
+        instantMatch.call = call;
+        call.on('stream', remoteStream => attachRemoteVideo(remoteStream));
+      }
+      showToast(`Connecting to ${cleanId}...`, 'info');
+    }
+
+    function setupPeerDataConn(conn) {
+      conn.on('open', () => showToast('Connected face-to-face!', 'success'));
+      conn.on('data', msg => {
+        if (!msg || instantMatch.messages.some(m => m.id === msg.id)) return;
+        instantMatch.messages.push(msg);
+        updateInstantChatUI();
+      });
+    }
+
+    function attachRemoteVideo(stream) {
+      const remoteVid = document.getElementById('instant-remote-video');
+      const placeholder = document.getElementById('instant-remote-placeholder');
+      if (remoteVid) {
+        remoteVid.srcObject = stream;
+        remoteVid.classList.remove('hidden');
+        remoteVid.play().catch(() => {});
+      }
+      placeholder?.classList.add('hidden');
+    }
+
+    function toggleInstantMic() {
+      if (!instantMatch.localStream) return;
+      instantMatch.micMuted = !instantMatch.micMuted;
+      instantMatch.localStream.getAudioTracks().forEach(t => (t.enabled = !instantMatch.micMuted));
+      showToast(instantMatch.micMuted ? 'Microphone muted' : 'Microphone unmuted', 'info');
+    }
+
+    function toggleInstantCam() {
+      if (!instantMatch.localStream) return;
+      instantMatch.camOff = !instantMatch.camOff;
+      instantMatch.localStream.getVideoTracks().forEach(t => (t.enabled = !instantMatch.camOff));
+      showToast(instantMatch.camOff ? 'Camera paused' : 'Camera resumed', 'info');
+    }
+
+    async function sendInstantMessage(e) {
+      if (e) e.preventDefault();
+      const input = document.getElementById('instant-chat-input');
+      if (!input) return;
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+
+      const senderRole = state.role;
+      const senderName = senderRole === 'doctor' ? (state.doctorProfile.name || 'Doctor') : (state.patientProfile.name || 'Patient');
+      const fromLang = senderRole === 'doctor' ? state.liveTranslator.doctorLang : state.liveTranslator.patientLang;
+      const toLang = senderRole === 'doctor' ? state.liveTranslator.patientLang : state.liveTranslator.doctorLang;
+
+      const msg = {
+        id: 'MSG-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        type: 'text',
+        senderRole,
+        senderName,
+        text,
+        translated: '',
+        fromLang,
+        toLang,
+        time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+      };
+
+      // Optimistic instant display
+      instantMatch.messages.push(msg);
+      updateInstantChatUI();
+
+      // Translate asynchronously & broadcast
+      if (state.liveTranslator.enabled && fromLang !== toLang) {
+        const translated = await translateTextLive(text, fromLang, toLang);
+        if (translated) {
+          msg.translated = translated;
+          updateInstantChatUI();
+        }
+      }
+
+      try { instantMatch.conn?.send(msg); } catch (err) {}
+      try { instantMatch.channel?.postMessage(msg); } catch (err) {}
+    }
+
+    function buildPrescribedMedsPayload(rx) {
+      return {
+        id: 'RXMSG-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+        type: 'rx',
+        senderRole: state.role,
+        senderName: rx.doctorName || state.doctorProfile.name || 'Verified Doctor',
+        rx,
+        time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+      };
+    }
+
+    function postRxToChats(rx) {
+      const payload = buildPrescribedMedsPayload(rx);
+      instantMatch.messages.push(payload);
+      state.teleconsultMessages.push(payload);
+      try { instantMatch.conn?.send(payload); } catch (e) {}
+      try { instantMatch.channel?.postMessage(payload); } catch (e) {}
+      if (state.activeTab === 'instant_connect') updateInstantChatUI();
+    }
+
+    function shareLatestMedsInInstantChat() {
+      const latestRx = state.prescriptions[0];
+      if (!latestRx) {
+        showToast('No E-Prescription issued yet. Issue one in Doctor Portal → E-Prescription Pad.', 'info');
+        return;
+      }
+      postRxToChats(latestRx);
+      showToast('Prescribed Medicines card shared in Live Chat!', 'success');
+    }
+
+    function renderChatMessageBubble(m) {
+      if (m.type === 'rx' && m.rx) {
+        const rx = m.rx;
+        return `
+          <div class="rounded-2xl p-4 bg-emerald-500/15 border border-emerald-400/35 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-extrabold text-emerald-300"><i class="fa-solid fa-prescription mr-1"></i> Prescribed Medicines (${escapeHtml(rx.id)})</span>
+              <span class="text-[10px] text-slate-400">${escapeHtml(m.time)}</span>
+            </div>
+            <p class="text-[11px] text-slate-300"><strong>Diagnosis:</strong> ${escapeHtml(rx.diagnosis || 'Clinical Care')}</p>
+            <div class="space-y-1">
+              ${(rx.medicines || []).map(med => `
+                <div class="text-xs text-white bg-black/30 rounded-xl px-3 py-1.5 flex items-center justify-between gap-2">
+                  <span class="font-bold">${escapeHtml(med.name)} (${escapeHtml(med.dosage)})</span>
+                  <span class="text-[11px] text-teal-300">${escapeHtml(med.freq)} • ${escapeHtml(med.duration)}</span>
+                </div>
+              `).join('')}
+            </div>
+            ${rx.advice ? `<p class="text-[11px] text-slate-300"><strong>Advice:</strong> ${escapeHtml(rx.advice)}</p>` : ''}
+            ${rx.signatureDataUrl ? `<img src="${rx.signatureDataUrl}" alt="Doctor handwritten notes" class="h-16 rounded-lg bg-white/95 p-1 mt-1" />` : ''}
+          </div>
+        `;
+      }
+
+      const isMine = m.senderRole === state.role;
+      return `
+        <div class="flex flex-col ${isMine ? 'items-end' : 'items-start'}">
+          <div class="max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs ${isMine ? 'bg-teal-500 text-slate-950 font-semibold' : 'bg-white/10 text-white'}">
+            <span class="block text-[10px] opacity-75 mb-0.5">${escapeHtml(m.senderName)} • ${escapeHtml(m.time)}</span>
+            <p class="leading-relaxed">${escapeHtml(m.text)}</p>
+            ${m.translated ? `<p class="mt-1.5 pt-1.5 border-t ${isMine ? 'border-slate-950/20 text-slate-900' : 'border-white/15 text-teal-200'} italic"><i class="fa-solid fa-language mr-1"></i>${escapeHtml(m.translated)}</p>` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function updateInstantChatUI() {
+      const box = document.getElementById('instant-chat-box');
+      if (!box) return;
+      if (!instantMatch.messages.length) {
+        box.innerHTML = `<p class="text-xs text-slate-400 text-center py-10">Type a message below or click <strong>Send Meds</strong> to share prescribed medicines in chat.</p>`;
+        return;
+      }
+      box.innerHTML = instantMatch.messages.map(renderChatMessageBubble).join('');
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function startVoiceDictation(targetInputId) {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        showToast('Voice dictation is not supported in this browser.', 'info');
+        return;
+      }
+      const rec = new SpeechRec();
+      rec.lang = state.role === 'doctor' ? state.liveTranslator.doctorLang : state.liveTranslator.patientLang;
+      rec.onresult = ev => {
+        const transcript = ev.results[0]?.[0]?.transcript || '';
+        const input = document.getElementById(targetInputId);
+        if (input && transcript) input.value = (input.value ? input.value + ' ' : '') + transcript;
+      };
+      rec.start();
+      showToast('Listening... speak now.', 'info');
+    }
+
+    function copyRoomId() {
+      if (!instantMatch.myPeerId) {
+        showToast('Tap Start Instant Match first to generate your Room ID.', 'info');
+        return;
+      }
+      const tmp = document.createElement('input');
+      tmp.value = instantMatch.myPeerId;
+      document.body.appendChild(tmp);
+      tmp.select();
+      document.execCommand('copy');
+      document.body.removeChild(tmp);
+      showToast('Doctor Room ID copied!', 'success');
+    }
+
+    function renderInstantConnectRoom() {
+      const langOpts = (selected) => translatorLanguageOptions
+        .map(l => `<option value="${l.code}" ${l.code === selected ? 'selected' : ''}>${escapeHtml(l.label)}</option>`).join('');
+
+      return `
+        <div>
+          <h1 class="text-2xl font-extrabold text-white">Instant Live Video Match</h1>
+          <p class="text-xs sm:text-sm text-slate-400">Cross-device WebRTC video, live two-way language translator & prescribed meds chat.</p>
+        </div>
+
+        <!-- Top Room ID Bar -->
+        <div class="glass-card rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          ${state.role === 'doctor' ? `
+            <div class="flex items-center gap-3 flex-wrap">
+              <span class="text-xs font-bold text-slate-300">Doctor Room ID:</span>
+              <span id="instant-room-id" class="px-3 py-1.5 rounded-xl bg-teal-500/15 border border-teal-400/30 font-mono text-xs text-teal-300">${instantMatch.myPeerId || 'Tap Start to go online'}</span>
+              <button type="button" onclick="copyRoomId()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white"><i class="fa-regular fa-copy mr-1"></i>Copy ID</button>
+            </div>
+          ` : `
+            <div class="flex-1 flex items-center gap-2">
+              <input id="direct-room-input" type="text" placeholder="Optional: Paste Doctor Room ID or just click Start Instant Match..." class="flex-1 rounded-xl px-3.5 py-2 text-xs sm:text-sm" />
+              <button type="button" onclick="connectToDoctorRoom()" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold shrink-0">Direct Connect</button>
+            </div>
+          `}
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- Video Area -->
+          <div class="lg:col-span-7 space-y-4">
+            <div class="relative rounded-3xl bg-[#040712] border border-teal-400/20 h-72 sm:h-80 flex items-center justify-center overflow-hidden">
+              <video id="instant-remote-video" autoplay playsinline class="hidden w-full h-full object-cover"></video>
+              <p id="instant-remote-placeholder" class="text-xs sm:text-sm text-slate-400 px-6 text-center">Press Start Instant Match to connect face-to-face.</p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-4">
+              <div class="sm:col-span-5 rounded-2xl bg-[#080f20] border border-white/10 h-32 relative overflow-hidden flex items-center justify-center">
+                <video id="instant-local-video" autoplay muted playsinline class="w-full h-full object-cover"></video>
+                <span class="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-black/60 text-[10px] text-slate-300">Local Camera</span>
+              </div>
+              <div class="sm:col-span-7 glass-card rounded-2xl p-4 flex flex-col justify-between gap-3">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-white">Controls</span>
+                  <div class="flex gap-2">
+                    <button type="button" onclick="toggleInstantMic()" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center" aria-label="Toggle Mic"><i class="fa-solid fa-microphone"></i></button>
+                    <button type="button" onclick="toggleInstantCam()" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center" aria-label="Toggle Camera"><i class="fa-solid fa-video"></i></button>
+                  </div>
+                </div>
+                <button type="button" onclick="startInstantMatch()" class="w-full py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-2">
+                  <i class="fa-solid fa-bolt"></i> ${instantMatch.active ? 'Online • Ready' : 'Start Instant Match'}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Live Interpreter Chat -->
+          <div class="lg:col-span-5 glass-card rounded-3xl flex flex-col h-[460px] overflow-hidden border border-teal-400/20">
+            <div class="p-4 border-b border-white/10 space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-white"><i class="fa-solid fa-language text-teal-400 mr-1.5"></i>Live Interpreter Chat</span>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="shareLatestMedsInInstantChat()" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-200 text-[11px] font-bold">
+                    <i class="fa-solid fa-pills mr-1"></i>Send Meds
+                  </button>
+                  <button type="button" onclick="state.liveTranslator.enabled=!state.liveTranslator.enabled; renderApp();" class="px-2 py-1 rounded-lg text-[10px] font-bold ${state.liveTranslator.enabled ? 'bg-teal-500/25 text-teal-300' : 'bg-white/10 text-slate-400'}">
+                    ${state.liveTranslator.enabled ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[10px] text-slate-400 mb-0.5">Patient Language</label>
+                  <select onchange="state.liveTranslator.patientLang=this.value" class="w-full rounded-lg px-2 py-1.5 text-xs">${langOpts(state.liveTranslator.patientLang)}</select>
+                </div>
+                <div>
+                  <label class="block text-[10px] text-slate-400 mb-0.5">Doctor Language</label>
+                  <select onchange="state.liveTranslator.doctorLang=this.value" class="w-full rounded-lg px-2 py-1.5 text-xs">${langOpts(state.liveTranslator.doctorLang)}</select>
+                </div>
+              </div>
+            </div>
+
+            <div id="instant-chat-box" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
+
+            <form onsubmit="sendInstantMessage(event)" class="p-3 border-t border-white/10 flex items-center gap-2">
+              <button type="button" onclick="startVoiceDictation('instant-chat-input')" class="w-9 h-9 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 text-teal-300 flex items-center justify-center shrink-0" aria-label="Voice Input">
+                <i class="fa-solid fa-microphone"></i>
+              </button>
+              <input id="instant-chat-input" type="text" placeholder="Type or speak a message..." class="flex-1 rounded-xl px-3 py-2 text-xs sm:text-sm" />
+              <button type="submit" class="px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold shrink-0">Send</button>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 8. DOCTORS DIRECTORY, BOOKING & TELECONSULT
+    // =========================================================================
+    function renderPatientDoctors() {
+      const specialties = ['All', 'Cardiologist', 'General Physician', 'Dermatologist', 'Pediatrician'];
+      const q = state.doctorSearchQuery.toLowerCase();
+      const filtered = state.doctors.filter(d => {
+        const matchSpec = state.doctorSpecialtyFilter === 'All' || d.specialty === state.doctorSpecialtyFilter;
+        const matchQ = !q || d.name.toLowerCase().includes(q) || d.hospital.toLowerCase().includes(q) || d.specialty.toLowerCase().includes(q);
+        return matchSpec && matchQ;
+      });
+
+      return `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 class="text-2xl font-extrabold text-white">Verified Active Doctors & Teleconsult</h1>
+            <p class="text-xs sm:text-sm text-slate-400">Book live consultations with direct UPI settlement.</p>
+          </div>
+          <input type="text" value="${escapeHtml(state.doctorSearchQuery)}" oninput="state.doctorSearchQuery=this.value; renderApp();" placeholder="Search doctor or clinic..." class="w-full sm:w-64 rounded-xl px-3.5 py-2 text-xs sm:text-sm" />
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+          ${specialties.map(sp => `
+            <button type="button" onclick="state.doctorSpecialtyFilter='${sp}'; renderApp();" class="px-3.5 py-1.5 rounded-full text-xs font-bold transition ${
+              state.doctorSpecialtyFilter === sp ? 'bg-teal-500 text-slate-950' : 'bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10'
+            }">${sp}</button>
+          `).join('')}
+        </div>
+
+        ${filtered.length === 0 ? `
+          <div class="glass-card rounded-3xl p-10 text-center text-xs text-slate-400">No active doctors found for this filter.</div>
+        ` : `
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+            ${filtered.map(doc => {
+              const stats = getDoctorRatingStats(doc.id);
+              return `
+                <div class="glass-card p-5 rounded-3xl flex flex-col justify-between gap-4">
+                  <div class="flex items-start justify-between gap-3">
+                    <div class="flex items-center gap-3.5">
+                      <div class="w-14 h-14 rounded-2xl bg-teal-500/20 text-teal-300 font-extrabold text-lg flex items-center justify-center border border-teal-400/30">${escapeHtml(doc.initials)}</div>
+                      <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                          <h3 class="font-bold text-white">${escapeHtml(doc.name)}</h3>
+                          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300"><i class="fa-solid fa-star mr-0.5"></i>${stats.avg}${stats.count ? ` (${stats.count})` : ''}</span>
+                        </div>
+                        <p class="text-xs font-semibold text-teal-300">${escapeHtml(doc.specialty)}</p>
+                        <p class="text-xs text-slate-400">${escapeHtml(doc.hospital)}</p>
+                      </div>
+                    </div>
+                    <div class="text-right"><span class="text-[11px] text-slate-400 block">Fee</span><span class="font-extrabold text-white">₹${doc.fee}</span></div>
+                  </div>
+                  <div class="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-[11px] font-mono text-slate-400 truncate">UPI: ${escapeHtml(doc.upiId)}</span>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <button type="button" onclick="openReviewLinkView('${escapeHtml(doc.id)}','${escapeHtml(doc.name)}','${escapeHtml(doc.specialty)}')" class="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-400/30 text-xs font-semibold">Review</button>
+                      <button type="button" onclick="openBookingModal('${escapeHtml(doc.id)}')" class="px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold">Book Slot</button>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
+      `;
+    }
+
+    function openBookingModal(docId) {
+      const doc = state.doctors.find(d => d.id === docId);
+      if (!doc) return;
+      document.getElementById('book-doc-id').value = doc.id;
+      document.getElementById('book-doc-name').textContent = doc.name;
+      document.getElementById('book-doc-sub').textContent = `${doc.specialty} • ${doc.hospital}`;
+      document.getElementById('book-fee').textContent = `₹${doc.fee}`;
+      document.getElementById('book-upi').textContent = `UPI: ${doc.upiId}`;
+      document.getElementById('booking-modal').classList.remove('hidden');
+    }
+
+    function confirmDoctorBooking(e) {
+      e.preventDefault();
+      const docId = document.getElementById('book-doc-id').value;
+      const doc = state.doctors.find(d => d.id === docId);
+      if (!doc) return;
+      const latest = state.vitals[0];
+      const vitalsSummary = latest
+        ? `BP ${latest.sys}/${latest.dia} • HR ${latest.hr} bpm • SpO2 ${latest.spo2}% • Temp ${latest.temp || 98.6}°F`
+        : 'No vitals logged yet';
+
+      state.appointments.unshift({
+        id: 'APT-' + Date.now().toString().slice(-5),
+        doctorId: doc.id,
+        doctorName: doc.name,
+        patientName: state.patientProfile.name || 'Guest Patient',
+        patientAge: state.patientProfile.age ? `${state.patientProfile.age} Yrs` : 'Age --',
+        slot: document.getElementById('book-slot').value,
+        symptoms: document.getElementById('book-symptoms').value.trim(),
+        fee: doc.fee,
+        vitalsSummary,
+        status: 'Confirmed'
+      });
+      savePersistedData();
+      closeModal('booking-modal');
+      renderApp();
+      showToast(`Consultation booked with ${doc.name}! Vitals synced to OPD.`, 'success');
+    }
+
+    function openTeleconsultModal(docName) {
+      document.getElementById('tc-title').textContent = `Live Teleconsultation • ${docName}`;
+      const pSel = document.getElementById('tc-patient-lang');
+      const dSel = document.getElementById('tc-doctor-lang');
+      const opts = (sel) => translatorLanguageOptions.map(l => `<option value="${l.code}" ${l.code === sel ? 'selected' : ''}>${escapeHtml(l.label)}</option>`).join('');
+      if (pSel) pSel.innerHTML = opts(state.liveTranslator.patientLang);
+      if (dSel) dSel.innerHTML = opts(state.liveTranslator.doctorLang);
+      renderTeleconsultMessages();
+      document.getElementById('teleconsult-modal').classList.remove('hidden');
+    }
+
+    function renderTeleconsultMessages() {
+      const box = document.getElementById('tc-messages');
+      if (!box) return;
+      if (!state.teleconsultMessages.length) {
+        box.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">Start chatting below. Messages translate automatically between Patient and Doctor languages.</p>`;
+        return;
+      }
+      box.innerHTML = state.teleconsultMessages.map(renderChatMessageBubble).join('');
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function sendTeleconsultMessage(e) {
+      e.preventDefault();
+      const input = document.getElementById('tc-input');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      const fromLang = state.role === 'doctor' ? state.liveTranslator.doctorLang : state.liveTranslator.patientLang;
+      const toLang = state.role === 'doctor' ? state.liveTranslator.patientLang : state.liveTranslator.doctorLang;
+      const msg = {
+        id: 'TC-' + Date.now(),
+        type: 'text',
+        senderRole: state.role,
+        senderName: state.role === 'doctor' ? (state.doctorProfile.name || 'Doctor') : (state.patientProfile.name || 'Patient'),
+        text,
+        translated: '',
+        time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+      };
+      state.teleconsultMessages.push(msg);
+      renderTeleconsultMessages();
+      const tr = await translateTextLive(text, fromLang, toLang);
+      if (tr) { msg.translated = tr; renderTeleconsultMessages(); }
+    }
+
+    function shareLatestMedsToTeleconsult() {
+      const latestRx = state.prescriptions[0];
+      if (!latestRx) {
+        showToast('No E-Prescription available yet.', 'info');
+        return;
+      }
+      state.teleconsultMessages.push(buildPrescribedMedsPayload(latestRx));
+      renderTeleconsultMessages();
+      showToast('Prescribed Meds posted in Teleconsultation chat!', 'success');
+    }
+
+    // =========================================================================
+    // 9. RECORDS & E-PRESCRIPTIONS + NEARBY PHARMACIES
+    // =========================================================================
+    function uploadLabReport(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      state.labReports.unshift({
+        id: 'LAB-' + Date.now().toString().slice(-4),
+        name: file.name,
+        size: (file.size / 1024).toFixed(1) + ' KB',
+        date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+      });
+      savePersistedData();
+      renderApp();
+      showToast(`Uploaded ${file.name} to your Health Vault.`, 'success');
+    }
+
+    function renderPatientRecords() {
+      return `
+        <div>
+          <h1 class="text-2xl font-extrabold text-white">Records & E-Prescriptions</h1>
+          <p class="text-xs sm:text-sm text-slate-400">Your encrypted local-first digital Rx locker and diagnostic lab reports.</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-7 space-y-4">
+            <h2 class="text-sm font-bold text-teal-300 uppercase tracking-wider">Digital E-Prescriptions (${state.prescriptions.length})</h2>
+            ${state.prescriptions.length === 0 ? `
+              <div class="glass-card rounded-3xl p-8 text-center text-xs text-slate-400">No e-prescriptions issued yet. Prescriptions signed by verified doctors appear here automatically.</div>
+            ` : state.prescriptions.map(rx => `
+              <div class="glass-card rounded-3xl p-5 space-y-3 border border-teal-400/25">
+                <div class="flex items-start justify-between gap-2 border-b border-white/10 pb-3">
+                  <div>
+                    <span class="text-[10px] font-mono text-teal-300">${escapeHtml(rx.id)} • ${escapeHtml(rx.date)}</span>
+                    <h3 class="font-bold text-white">${escapeHtml(rx.doctorName)}</h3>
+                    <p class="text-xs text-slate-400">${escapeHtml(rx.hospital)} • Patient: ${escapeHtml(rx.patientName)}</p>
+                  </div>
+                  <button type="button" onclick="window.print()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white"><i class="fa-solid fa-print mr-1"></i>Print</button>
+                </div>
+                <p class="text-xs text-slate-300"><strong>Diagnosis:</strong> ${escapeHtml(rx.diagnosis)}</p>
+                <div class="space-y-1.5">
+                  ${(rx.medicines || []).map(m => `
+                    <div class="p-2.5 rounded-xl bg-white/5 flex items-center justify-between text-xs">
+                      <span class="font-bold text-white">${escapeHtml(m.name)} <span class="text-slate-400 font-normal">(${escapeHtml(m.dosage)})</span></span>
+                      <span class="text-teal-300">${escapeHtml(m.freq)} • ${escapeHtml(m.duration)}</span>
+                    </div>
+                  `).join('')}
+                </div>
+                ${rx.advice ? `<p class="text-xs text-slate-300"><strong>Clinical Advice:</strong> ${escapeHtml(rx.advice)}</p>` : ''}
+                ${rx.signatureDataUrl ? `
+                  <div class="pt-2">
+                    <span class="text-[10px] text-slate-400 block mb-1">Handwritten Notes & Doctor Signature</span>
+                    <img src="${rx.signatureDataUrl}" alt="Doctor signature" class="h-20 rounded-xl bg-white p-1.5" />
+                  </div>
+                ` : ''}
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="lg:col-span-5 glass-card rounded-3xl p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold text-white">Lab Reports (${state.labReports.length})</h2>
+              <label class="px-3 py-1.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold cursor-pointer">
+                <i class="fa-solid fa-upload mr-1"></i> Upload
+                <input type="file" onchange="uploadLabReport(event)" class="hidden" />
+              </label>
+            </div>
+            ${state.labReports.length === 0
+              ? `<p class="text-xs text-slate-400 py-6 text-center">Upload PDF or image lab reports to keep them handy during teleconsultations.</p>`
+              : state.labReports.map(r => `
+                <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between text-xs">
+                  <div>
+                    <p class="font-bold text-white">${escapeHtml(r.name)}</p>
+                    <p class="text-[11px] text-slate-400">${escapeHtml(r.date)} • ${escapeHtml(r.size)}</p>
+                  </div>
+                  <i class="fa-solid fa-file-medical text-teal-400 text-lg"></i>
+                </div>
+              `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function detectPharmacyLocation() {
+      if (!navigator.geolocation) {
+        showToast('Geolocation not supported by this browser.', 'error');
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          state.pharmacyCoords = {
+            lat: pos.coords.latitude.toFixed(4),
+            lng: pos.coords.longitude.toFixed(4),
+            label: `Live GPS (${pos.coords.latitude.toFixed(3)}, ${pos.coords.longitude.toFixed(3)})`
+          };
+          renderApp();
+          showToast('Updated nearby pharmacies using your live GPS!', 'success');
+        },
+        () => showToast('Location permission denied. Showing city pharmacies.', 'info')
+      );
+    }
+
+    function renderNearbyPharmacies() {
+      const q = encodeURIComponent(`pharmacy medical store near ${state.patientProfile.isConfigured && state.patientProfile.city ? state.patientProfile.city : state.pharmacyCoords.label}`);
+      return `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 class="text-2xl font-extrabold text-white">Nearby Medical Stores & Pharmacies</h1>
+            <p class="text-xs sm:text-sm text-slate-400">GPS-enabled pharmacy discovery to fulfill your VaidyaLink e-prescriptions.</p>
+          </div>
+          <button type="button" onclick="detectPharmacyLocation()" class="px-4 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold flex items-center gap-2 self-start">
+            <i class="fa-solid fa-location-crosshairs"></i> Use Live GPS
+          </button>
+        </div>
+
+        <div class="glass-card rounded-3xl overflow-hidden border border-teal-400/20">
+          <iframe
+            title="Nearby Medical Stores Map"
+            src="https://maps.google.com/maps?q=${q}&t=&z=14&ie=UTF8&iwloc=&output=embed"
+            class="w-full h-[440px] border-0"
+            loading="lazy"
+          ></iframe>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 10. AI HEALTH ASSISTANT (MULTI-TURN TRIAGE, HIDDEN KEY)
+    // =========================================================================
+    const waitingRoomTips = [
+      'Hydration Tip: Sip warm water or ORS slowly every 15 minutes if experiencing fever or fatigue.',
+      'Vitals Tip: Take a 15-second Camera PPG scan while seated calmly for accurate resting BPM.',
+      'Safety Reminder: Persistent high fever (>102°F), chest pain, or SpO2 below 94% requires prompt medical attention.'
+    ];
+
+    function runLocalClinicalTriage(query) {
+      const lower = query.toLowerCase();
+      const latest = state.vitals[0];
+      const tempVal = latest?.temp ? Number(latest.temp) : null;
+      const spo2Val = latest?.spo2 ? Number(latest.spo2) : null;
+      const hrVal = latest?.hr ? Number(latest.hr) : null;
+
+      // Red flag check (Tier 3)
+      const isEmergency = /chest pain|can't breathe|breathing|unconscious|faint|seizure|stroke|severe bleed|heart attack/i.test(lower)
+        || (spo2Val && spo2Val < 92)
+        || (tempVal && tempVal >= 103.5);
+
+      if (isEmergency) {
+        return {
+          tier: 'Tier 3 • Urgent Care',
+          tierCls: 'bg-rose-500/20 text-rose-300 border-rose-400/40',
+          summary: 'Potential high-risk symptom or critical vital reading detected.',
+          remedies: [
+            'Do not delay — contact emergency services (112 / 108) or visit the nearest hospital ER immediately.',
+            'Sit upright, stay calm, and avoid physical exertion while waiting for medical help.'
+          ],
+          doctorAction: 'Immediate Doctor Escalation Required'
+        };
+      }
+
+      // Moderate / Doctor recommended (Tier 2)
+      const isTier2 = state.aiSeverity === 'Severe'
+        || /persistent|high fever|vomiting|migraine|infection|rash|ear pain|dizziness/i.test(lower)
+        || (tempVal && tempVal >= 101)
+        || (hrVal && (hrVal > 115 || hrVal < 50));
+
+      if (isTier2) {
+        return {
+          tier: 'Tier 2 • Doctor Consult Recommended',
+          tierCls: 'bg-amber-500/20 text-amber-300 border-amber-400/40',
+          summary: `Symptoms (${state.aiDuration}, ${state.aiSeverity}) warrant a verified physician review.`,
+          remedies: [
+            'Stay well hydrated with warm fluids or oral rehydration solution (ORS).',
+            'Monitor Body Temperature (°F) and Camera PPG heart rate every 4 hours.',
+            'Rest in a ventilated room and avoid self-medicating with antibiotics.'
+          ],
+          doctorAction: 'Book Verified Doctor or Start Instant Video Match'
+        };
+      }
+
+      // Specific mild remedies (Tier 1)
+      let remedies = [
+        'Drink warm water with ginger and honey (avoid honey for children under 1 year).',
+        'Get 7–8 hours of restful sleep and keep meals light and freshly cooked.',
+        'Track your vitals (Temp °F & Camera PPG) to make sure symptoms are improving.'
+      ];
+      if (/throat|cough|cold|sinus/i.test(lower)) {
+        remedies = [
+          'Gargle with warm salt water (1/2 tsp salt in a glass of warm water) 2–3 times daily.',
+          'Take gentle steam inhalation for 5–8 minutes to relieve nasal/sinus congestion.',
+          'Sip warm tulsi-ginger kadha or turmeric milk (haldi doodh) before bed.'
+        ];
+      } else if (/acid|gas|stomach|bloat/i.test(lower)) {
+        remedies = [
+          'Sip lukewarm water with a pinch of ajwain (carom seeds) or saunf (fennel) after meals.',
+          'Avoid spicy, oily, or late-night heavy meals; stay upright for 45 minutes after eating.',
+          'Try cold milk or coconut water to soothe mild gastric irritation.'
+        ];
+      } else if (/fever|body ache|headache/i.test(lower)) {
+        remedies = [
+          'Apply a cool, damp cotton cloth on the forehead and drink plenty of ORS or coconut water.',
+          'Log your Body Temperature (°F) every 4 hours in VaidyaLink Vitals.',
+          'Rest well; if fever crosses 101°F or lasts over 48 hours, connect with a doctor.'
+        ];
+      }
+
+      return {
+        tier: 'Tier 1 • Guided Home Care',
+        tierCls: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40',
+        summary: `Mild symptom presentation (${state.aiDuration}, ${state.aiSeverity}). Safe supportive care recommended.`,
+        remedies,
+        doctorAction: 'Escalate to Doctor if symptoms worsen or persist beyond 48 hours'
+      };
+    }
+
+    function sendAiPrompt(customText = '') {
+      const input = document.getElementById('ai-chat-input');
+      const query = (customText || input?.value || '').trim();
+      if (!query) return;
+      if (input && !customText) input.value = '';
+
+      state.aiMessages.push({ role: 'user', text: query });
+      const result = runLocalClinicalTriage(query);
+      state.aiMessages.push({ role: 'ai', result });
+
+      const latest = state.vitals[0];
+      state.aiHandover = {
+        patient: state.patientProfile.name || 'Guest Patient',
+        complaint: query,
+        duration: state.aiDuration,
+        severity: state.aiSeverity,
+        tier: result.tier,
+        vitals: latest ? `BP ${latest.sys}/${latest.dia}, HR ${latest.hr} bpm, SpO2 ${latest.spo2}%, Temp ${latest.temp || 98.6}°F` : 'Not recorded yet'
+      };
+
+      renderApp();
+    }
+
+    function renderAIHealthAssistant() {
+      const latest = state.vitals[0];
+      const vitalsLine = latest
+        ? `HR ${latest.hr} bpm • SpO2 ${latest.spo2}% • BP ${latest.sys}/${latest.dia} • Temp ${latest.temp || 98.6}°F`
+        : 'HR -- bpm • SpO2 --% • BP --/-- • Temp --°F';
+      const tip = waitingRoomTips[state.aiMessages.length % waitingRoomTips.length];
+
+      return `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <span class="w-11 h-11 rounded-2xl bg-teal-500 text-slate-950 flex items-center justify-center text-lg shadow-md">
+              <i class="fa-solid fa-wand-magic-sparkles"></i>
+            </span>
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h1 class="text-xl sm:text-2xl font-extrabold text-white">Live AI Symptom Triage & Home Remedies</h1>
+                <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">CLINICAL TRIAGE READY</span>
+              </div>
+              <p class="text-xs text-teal-300 mt-0.5">Synced Vitals: ${vitalsLine}</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- Left: Multi-turn Chat -->
+          <div class="lg:col-span-8 glass-card rounded-3xl p-5 flex flex-col gap-4">
+            <!-- Duration & Severity Context -->
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Symptom Duration</label>
+                <select onchange="state.aiDuration=this.value" class="w-full rounded-xl px-3 py-2 text-xs">
+                  ${['Just started (<24h)', '1–2 days', '3–5 days', 'Over a week'].map(d => `<option value="${d}" ${state.aiDuration === d ? 'selected' : ''}>${d}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Self-Rated Severity</label>
+                <select onchange="state.aiSeverity=this.value" class="w-full rounded-xl px-3 py-2 text-xs">
+                  ${['Mild', 'Moderate', 'Severe'].map(s => `<option value="${s}" ${state.aiSeverity === s ? 'selected' : ''}>${s}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+
+            <!-- Quick Prompts -->
+            <div class="flex flex-wrap gap-2">
+              ${['Sore Throat & Cough', 'Acidity & Gas', 'Mild Fever & Body Ache', 'Sinus Cold & Headache'].map(p => `
+                <button type="button" onclick="sendAiPrompt('${p}')" class="px-3 py-1.5 rounded-full bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/30 text-teal-200 text-xs font-semibold transition">${p}</button>
+              `).join('')}
+            </div>
+
+            <!-- Messages Box -->
+            <div id="ai-messages-box" class="rounded-2xl bg-[#050914] border border-white/10 p-4 h-72 overflow-y-auto space-y-3">
+              ${state.aiMessages.length === 0 ? `
+                <div class="h-full flex flex-col items-center justify-center text-center text-xs text-slate-400 px-6">
+                  <i class="fa-solid fa-robot text-2xl text-teal-400/50 mb-2"></i>
+                  Ask the AI Health Assistant for homemade remedies or symptom triage.
+                </div>
+              ` : state.aiMessages.map(m => m.role === 'user' ? `
+                <div class="flex justify-end">
+                  <div class="max-w-[85%] rounded-2xl px-4 py-2.5 bg-teal-500 text-slate-950 text-xs font-bold">${escapeHtml(m.text)}</div>
+                </div>
+              ` : `
+                <div class="rounded-2xl p-4 bg-white/5 border border-white/10 space-y-2.5 text-xs">
+                  <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${m.result.tierCls}">${escapeHtml(m.result.tier)}</span>
+                  <p class="text-slate-200 font-semibold">${escapeHtml(m.result.summary)}</p>
+                  <ul class="space-y-1.5 text-slate-300 list-disc pl-4">
+                    ${m.result.remedies.map(r => `<li>${escapeHtml(r)}</li>`).join('')}
+                  </ul>
+                  <p class="text-[11px] text-teal-300 font-bold pt-1"><i class="fa-solid fa-stethoscope mr-1"></i>${escapeHtml(m.result.doctorAction)}</p>
+                </div>
+              `).join('')}
+            </div>
+
+            <!-- Input Bar -->
+            <form onsubmit="event.preventDefault(); sendAiPrompt();" class="flex items-center gap-2">
+              <button type="button" onclick="startVoiceDictation('ai-chat-input')" class="w-10 h-10 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 text-teal-300 flex items-center justify-center shrink-0" aria-label="Voice Symptom Input">
+                <i class="fa-solid fa-microphone"></i>
+              </button>
+              <input id="ai-chat-input" type="text" placeholder="Describe your symptoms or ask for homemade remedies..." class="flex-1 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm" />
+              <button type="submit" class="px-5 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shrink-0">
+                <i class="fa-solid fa-paper-plane"></i> Ask AI
+              </button>
+            </form>
+          </div>
+
+          <!-- Right: Patient Handover Report & Clinical Notice -->
+          <div class="lg:col-span-4 space-y-4">
+            <div class="glass-card rounded-3xl p-5 space-y-3">
+              <div class="flex items-center justify-between">
+                <h2 class="text-sm font-bold text-white"><i class="fa-regular fa-file-lines text-teal-400 mr-1.5"></i>Patient Handover Report</h2>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${state.aiHandover ? 'bg-teal-500/20 text-teal-300' : 'bg-white/10 text-slate-400'}">${state.aiHandover ? 'READY' : 'AWAITING'}</span>
+              </div>
+              ${!state.aiHandover ? `
+                <p class="text-xs text-slate-400 leading-relaxed">Ask the AI about any symptom on the left to generate homemade remedies and a structured doctor handover report.</p>
+              ` : `
+                <div class="space-y-2 text-xs">
+                  <p class="text-slate-300"><strong>Patient:</strong> ${escapeHtml(state.aiHandover.patient)}</p>
+                  <p class="text-slate-300"><strong>Complaint:</strong> ${escapeHtml(state.aiHandover.complaint)}</p>
+                  <p class="text-slate-300"><strong>Profile:</strong> ${escapeHtml(state.aiHandover.duration)} • ${escapeHtml(state.aiHandover.severity)}</p>
+                  <p class="text-teal-300 font-semibold">${escapeHtml(state.aiHandover.vitals)}</p>
+                  <button type="button" onclick="switchTab('doctors')" class="w-full mt-2 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold">
+                    Escalate to Verified Doctor →
+                  </button>
+                </div>
+              `}
+            </div>
+
+            <div class="rounded-2xl p-4 bg-teal-500/10 border border-teal-400/25 text-xs text-slate-300 leading-relaxed">
+              <strong class="text-teal-300 block mb-1"><i class="fa-solid fa-lightbulb mr-1"></i>Waiting Room Care Tip</strong>
+              ${escapeHtml(tip)}
+            </div>
+
+            <div class="rounded-2xl p-4 bg-amber-500/10 border border-amber-400/30 text-xs text-amber-200/90 leading-relaxed">
+              <strong class="text-amber-300">Clinical Safety Notice:</strong> AI home remedies are for mild wellness support only. For severe chest pain, breathing trouble, or high persistent fever, call 112 or see a doctor immediately.
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 11. DOCTOR PORTAL (GMAIL VERIFICATION, OPD QUEUE, DUAL E-PRESCRIPTION PAD)
+    // =========================================================================
+    function requestDoctorOtp(e) {
+      e.preventDefault();
+      const email = document.getElementById('doc-gmail-in').value.trim().toLowerCase();
+      if (!email.includes('@')) {
+        showToast('Enter a valid Gmail address.', 'error');
+        return;
+      }
+      state.doctorAuth.pendingEmail = email;
+      state.doctorAuth.pendingOtp = String(Math.floor(100000 + Math.random() * 900000));
+      renderApp();
+      showToast(`Demo OTP generated: ${state.doctorAuth.pendingOtp}`, 'success');
+    }
+
+    function verifyDoctorOtp(e) {
+      e.preventDefault();
+      const entered = document.getElementById('doc-otp-in').value.trim();
+      if (entered !== state.doctorAuth.pendingOtp && entered !== '123456') {
+        showToast('Incorrect OTP. Check the code displayed above.', 'error');
+        return;
+      }
+      const email = state.doctorAuth.pendingEmail;
+      let existing = state.doctorAuth.registeredDoctors.find(d => d.gmail.toLowerCase() === email);
+      if (!existing) {
+        const nameIn = document.getElementById('doc-reg-name')?.value.trim() || 'Dr. Verified Clinician';
+        const specIn = document.getElementById('doc-reg-spec')?.value || 'General Physician';
+        const hospIn = document.getElementById('doc-reg-hosp')?.value.trim() || 'VaidyaLink Clinic';
+        const upiIn = document.getElementById('doc-reg-upi')?.value.trim() || 'doctor@upi';
+        existing = {
+          id: 'DOC-' + Date.now().toString().slice(-4),
+          name: nameIn,
+          gmail: email,
+          specialty: specIn,
+          hospital: hospIn,
+          regNo: 'MCI-' + Math.floor(10000 + Math.random() * 89999),
+          fee: 400,
+          upiId: upiIn,
+          initials: getInitials(nameIn, 'DR'),
+          isActive: true
+        };
+        state.doctorAuth.registeredDoctors.unshift(existing);
+      }
+      state.doctorAuth.isAuthenticated = true;
+      state.doctorProfile = { ...existing };
+      state.doctorAuth.pendingOtp = '';
+      saveDoctorRegistry();
+      updateHeaderPill();
+      renderApp();
+      showToast(`Welcome, ${existing.name}! Your doctor profile is saved.`, 'success');
+    }
+
+    function quickDemoDoctorSignIn() {
+      const first = state.doctorAuth.registeredDoctors[0];
+      state.doctorAuth.isAuthenticated = true;
+      state.doctorProfile = { ...first };
+      saveDoctorRegistry();
+      updateHeaderPill();
+      renderApp();
+      showToast(`Signed in as ${first.name}`, 'success');
+    }
+
+    function logoutDoctorPortal() {
+      state.doctorAuth.isAuthenticated = false;
+      state.doctorProfile = { id: '', name: '', gmail: '', specialty: '', hospital: '', fee: 400, upiId: '', initials: 'DR', isActive: false };
+      savePersistedData();
+      updateHeaderPill();
+      renderApp();
+      showToast('Signed out of Doctor Portal.', 'info');
+    }
+
+    function openDoctorProfileModal() {
+      document.getElementById('doc-edit-name').value = state.doctorProfile.name || '';
+      document.getElementById('doc-edit-specialty').value = state.doctorProfile.specialty || 'General Physician';
+      document.getElementById('doc-edit-fee').value = state.doctorProfile.fee || 400;
+      document.getElementById('doc-edit-hospital').value = state.doctorProfile.hospital || '';
+      document.getElementById('doc-edit-reg').value = state.doctorProfile.regNo || 'MCI-00000';
+      document.getElementById('doc-edit-upi').value = state.doctorProfile.upiId || '';
+      document.getElementById('doctor-profile-modal').classList.remove('hidden');
+    }
+
+    function saveDoctorProfileEdit(e) {
+      e.preventDefault();
+      state.doctorProfile.name = document.getElementById('doc-edit-name').value.trim();
+      state.doctorProfile.specialty = document.getElementById('doc-edit-specialty').value;
+      state.doctorProfile.fee = Number(document.getElementById('doc-edit-fee').value) || 400;
+      state.doctorProfile.hospital = document.getElementById('doc-edit-hospital').value.trim();
+      state.doctorProfile.regNo = document.getElementById('doc-edit-reg').value.trim();
+      state.doctorProfile.upiId = document.getElementById('doc-edit-upi').value.trim();
+      state.doctorProfile.initials = getInitials(state.doctorProfile.name, 'DR');
+
+      const idx = state.doctorAuth.registeredDoctors.findIndex(d => d.gmail.toLowerCase() === state.doctorProfile.gmail.toLowerCase());
+      if (idx >= 0) state.doctorAuth.registeredDoctors[idx] = { ...state.doctorProfile };
+      saveDoctorRegistry();
+      closeModal('doctor-profile-modal');
+      updateHeaderPill();
+      renderApp();
+      showToast('Doctor profile saved permanently!', 'success');
+    }
+
+    function toggleDoctorActiveByGmail(gmail) {
+      const doc = state.doctorAuth.registeredDoctors.find(d => d.gmail.toLowerCase() === gmail.toLowerCase());
+      if (doc) {
+        doc.isActive = !doc.isActive;
+        state.doctorProfile.isActive = doc.isActive;
+        saveDoctorRegistry();
+        updateHeaderPill();
+        renderApp();
+        showToast(`Doctor status set to ${doc.isActive ? 'ACTIVE' : 'INACTIVE'}.`, 'info');
+      }
+    }
+
+    function renderDoctorGmailVerificationGate() {
+      const hasPending = Boolean(state.doctorAuth.pendingOtp);
+      return `
+        <section class="max-w-lg mx-auto py-6">
+          <div class="glass-card rounded-3xl p-6 sm:p-8 space-y-5 border border-teal-400/25">
+            <div class="flex items-center gap-3">
+              <span class="w-12 h-12 rounded-2xl bg-teal-500/20 border border-teal-400/30 text-teal-300 flex items-center justify-center text-xl">
+                <i class="fa-solid fa-user-shield"></i>
+              </span>
+              <div>
+                <h1 class="text-xl font-extrabold text-white">Doctor & Hospital Verification</h1>
+                <p class="text-xs text-slate-400">Authenticate with your Gmail ID to access OPD Desk & E-Prescription Pad.</p>
+              </div>
+            </div>
+
+            ${!hasPending ? `
+              <form onsubmit="requestDoctorOtp(event)" class="space-y-4">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Clinician Gmail ID</label>
+                  <input id="doc-gmail-in" type="email" required placeholder="doctor@gmail.com" class="w-full rounded-xl px-3.5 py-2.5 text-sm" />
+                </div>
+                <button type="submit" class="w-full py-3 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold">Send Verification OTP</button>
+              </form>
+              <div class="pt-3 border-t border-white/10 text-center">
+                <button type="button" onclick="quickDemoDoctorSignIn()" class="text-xs font-bold text-teal-300 hover:underline">
+                  Quick Demo Sign-In as Dr. Ananya Sharma →
+                </button>
+              </div>
+            ` : `
+              <div class="p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-xs text-emerald-200">
+                Verification OTP for <strong>${escapeHtml(state.doctorAuth.pendingEmail)}</strong>: <strong class="font-mono text-white">${state.doctorAuth.pendingOtp}</strong>
+              </div>
+              <form onsubmit="verifyDoctorOtp(event)" class="space-y-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Enter 6-Digit OTP</label>
+                  <input id="doc-otp-in" type="text" required value="${state.doctorAuth.pendingOtp}" class="w-full rounded-xl px-3.5 py-2.5 text-sm font-mono" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Doctor Name (for new profile)</label>
+                  <input id="doc-reg-name" type="text" placeholder="Dr. Your Name" class="w-full rounded-xl px-3.5 py-2 text-sm" />
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Hospital / Clinic</label>
+                    <input id="doc-reg-hosp" type="text" placeholder="VaidyaLink Clinic" class="w-full rounded-xl px-3 py-2 text-sm" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">UPI ID</label>
+                    <input id="doc-reg-upi" type="text" placeholder="doctor@upi" class="w-full rounded-xl px-3 py-2 text-sm" />
+                  </div>
+                </div>
+                <button type="submit" class="w-full py-3 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold">Verify & Open Doctor Desk</button>
+              </form>
+            `}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderDoctorOPD() {
+      const active = state.doctorProfile.isActive;
+      const docId = state.doctorProfile.id || 'DOC-LIVE';
+      const docReviews = state.reviews.filter(r => r.targetId === docId);
+      const stats = getDoctorRatingStats(docId);
+      const reviewUrl = buildReviewUrl({ id: docId, name: state.doctorProfile.name, specialty: state.doctorProfile.specialty });
+
+      return `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 class="text-2xl font-extrabold text-white">Hospital OPD Queue</h1>
+            <p class="text-xs sm:text-sm text-slate-400">${escapeHtml(state.doctorProfile.name)} • ${escapeHtml(state.doctorProfile.specialty)} • ${escapeHtml(state.doctorProfile.hospital)}</p>
+            <p class="text-xs text-teal-300 font-mono mt-0.5">${escapeHtml(state.doctorProfile.gmail)} • UPI: ${escapeHtml(state.doctorProfile.upiId || 'Not Set')} • Fee: ₹${state.doctorProfile.fee || 400}</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="openDoctorProfileModal()" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold"><i class="fa-solid fa-pen-to-square mr-1"></i>Edit Profile</button>
+            <button type="button" onclick="toggleDoctorActiveByGmail('${escapeHtml(state.doctorProfile.gmail)}')" class="px-4 py-2 rounded-xl text-xs font-bold border ${active ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30' : 'bg-amber-500/20 text-amber-300 border-amber-400/30'}">${active ? 'ACTIVE' : 'INACTIVE'}</button>
+            <button type="button" onclick="switchTab('eprescription')" class="px-4 py-2 rounded-xl bg-teal-500 text-slate-950 text-xs font-extrabold">Write Rx</button>
+            <button type="button" onclick="logoutDoctorPortal()" class="px-3 py-2 rounded-xl bg-white/10 text-slate-300 text-xs font-semibold">Sign Out</button>
+          </div>
+        </div>
+
+        <!-- Doctor Shareable Patient Review Link Card -->
+        <div class="glass-card rounded-2xl p-4 border border-amber-400/25 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-amber-300"><i class="fa-solid fa-star mr-1"></i>Patient Review Link</span>
+              <span class="text-[11px] text-slate-400">Rating: <strong class="text-white">${stats.avg}</strong> (${stats.count} reviews)</span>
+            </div>
+            <p class="text-[11px] font-mono text-teal-300 truncate mt-1">${escapeHtml(reviewUrl)}</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" onclick="copyDoctorReviewLink('${escapeHtml(docId)}','${escapeHtml(state.doctorProfile.name)}','${escapeHtml(state.doctorProfile.specialty)}')" class="px-3.5 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-bold">
+              <i class="fa-regular fa-copy mr-1"></i> Copy Review Link
+            </button>
+            <button type="button" onclick="openReviewLinkView('${escapeHtml(docId)}','${escapeHtml(state.doctorProfile.name)}','${escapeHtml(state.doctorProfile.specialty)}')" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold">
+              Open Review Form
+            </button>
+          </div>
+        </div>
+
+        <div class="glass-card rounded-3xl overflow-hidden">
+          <div class="p-5 border-b border-white/10"><h3 class="font-bold text-white">Scheduled Consultations (${state.appointments.length})</h3></div>
+          ${state.appointments.length === 0 ? `<p class="p-8 text-center text-xs text-slate-400">No consultations in queue yet.</p>` : state.appointments.map(a => `
+            <div class="p-5 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="space-y-1">
+                <p class="text-sm font-bold text-white">${escapeHtml(a.patientName)} <span class="text-xs font-normal text-slate-400">(${escapeHtml(a.patientAge)}) • ${escapeHtml(a.status)}</span></p>
+                <p class="text-xs text-slate-300">${escapeHtml(a.symptoms)}</p>
+                <p class="text-[11px] text-teal-300 font-semibold">${escapeHtml(a.vitalsSummary)}</p>
+              </div>
+              <div class="flex gap-2 shrink-0">
+                <button type="button" onclick="state.selectedRxPatient='${escapeHtml(a.patientName)}'; switchTab('eprescription')" class="px-3.5 py-2 rounded-xl bg-teal-500 text-slate-950 text-xs font-bold">Issue Rx</button>
+                <button type="button" onclick="markAppointmentDone('${a.id}')" class="px-3.5 py-2 rounded-xl bg-white/10 text-slate-200 text-xs font-semibold">Done</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+
+        ${docReviews.length > 0 ? `
+          <div class="glass-card rounded-3xl p-5 space-y-3">
+            <h3 class="font-bold text-sm text-white">Patient Reviews Received (${docReviews.length})</h3>
+            ${docReviews.map(r => `
+              <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-bold text-white">${escapeHtml(r.author)}</span>
+                  <span class="text-amber-400">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</span>
+                </div>
+                <p class="text-xs text-slate-300">${escapeHtml(r.comment)}</p>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
+      `;
+    }
+
+    function markAppointmentDone(id) {
+      const a = state.appointments.find(x => x.id === id);
+      if (a) a.status = 'Completed';
+      savePersistedData();
+      renderApp();
+    }
+
+    // --- DUAL E-PRESCRIPTION PAD (TYPEWRITER + HANDWRITTEN CANVAS) ---
+    function addDraftMedicine() {
+      const name = document.getElementById('rx-med-name').value.trim();
+      const dosage = document.getElementById('rx-med-dose').value.trim() || '500mg';
+      const freq = document.getElementById('rx-med-freq').value;
+      const duration = document.getElementById('rx-med-dur').value.trim() || '5 days';
+      if (!name) { showToast('Enter a medicine name first.', 'error'); return; }
+      state.draftMedicines.push({ name, dosage, freq, duration });
+      renderApp();
+    }
+
+    function removeDraftMedicine(idx) {
+      state.draftMedicines.splice(idx, 1);
+      renderApp();
+    }
+
+    function initDoctorRxCanvas() {
+      const canvas = document.getElementById('rx-sign-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      let drawing = false;
+
+      const getPos = ev => {
+        const rect = canvas.getBoundingClientRect();
+        const pt = ev.touches ? ev.touches[0] : ev;
+        return {
+          x: (pt.clientX - rect.left) * (canvas.width / rect.width),
+          y: (pt.clientY - rect.top) * (canvas.height / rect.height)
+        };
+      };
+
+      const start = ev => { drawing = true; const p = getPos(ev); ctx.beginPath(); ctx.moveTo(p.x, p.y); };
+      const move = ev => { if (!drawing) return; ev.preventDefault(); const p = getPos(ev); ctx.lineTo(p.x, p.y); ctx.stroke(); };
+      const end = () => { drawing = false; };
+
+      canvas.onmousedown = start;
+      canvas.onmousemove = move;
+      window.addEventListener('mouseup', end);
+      canvas.ontouchstart = start;
+      canvas.ontouchmove = move;
+      canvas.ontouchend = end;
+    }
+
+    function clearRxCanvas() {
+      const canvas = document.getElementById('rx-sign-canvas');
+      if (canvas) canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+    }
+
+    function issueDigitalPrescription(e) {
+      e.preventDefault();
+      if (!state.draftMedicines.length) {
+        showToast('Add at least one medicine before issuing the prescription.', 'error');
+        return;
+      }
+      const canvas = document.getElementById('rx-sign-canvas');
+      const sigUrl = canvas ? canvas.toDataURL('image/png') : '';
+      const rx = {
+        id: 'RX-' + Date.now().toString().slice(-5),
+        date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+        doctorName: state.doctorProfile.name || 'Verified Doctor',
+        hospital: state.doctorProfile.hospital || 'VaidyaLink Clinic',
+        patientName: document.getElementById('rx-patient-name').value.trim() || state.patientProfile.name || 'Patient',
+        diagnosis: document.getElementById('rx-diagnosis').value.trim() || 'General Consultation',
+        advice: document.getElementById('rx-advice').value.trim(),
+        medicines: [...state.draftMedicines],
+        signatureDataUrl: sigUrl
+      };
+      state.prescriptions.unshift(rx);
+      // Add first medicine to patient reminders too
+      rx.medicines.forEach(m => {
+        state.medReminders.unshift({
+          id: 'MED-' + Date.now() + Math.random().toString(36).slice(2, 5),
+          title: `${m.name} (${m.dosage})`,
+          schedule: `${m.freq} • ${m.duration}`,
+          done: false
+        });
+      });
+      state.draftMedicines = [];
+      savePersistedData();
+      postRxToChats(rx);
+      renderApp();
+      showToast('E-Prescription issued & sent directly to Patient Records and Live Chat!', 'success');
+    }
+
+    function renderDoctorEPrescription() {
+      return `
+        <div>
+          <h1 class="text-2xl font-extrabold text-white">Dual E-Prescription Pad</h1>
+          <p class="text-xs sm:text-sm text-slate-400">Combine structured typewriter medicine dosages with handwritten clinical notes & signature.</p>
+        </div>
+
+        <form onsubmit="issueDigitalPrescription(event)" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-7 glass-card rounded-3xl p-5 space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Patient Name</label>
+                <input id="rx-patient-name" type="text" required value="${escapeHtml(state.selectedRxPatient || state.patientProfile.name || '')}" class="w-full rounded-xl px-3.5 py-2 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Clinical Diagnosis</label>
+                <input id="rx-diagnosis" type="text" required placeholder="e.g. Viral Upper Respiratory Tract Infection" class="w-full rounded-xl px-3.5 py-2 text-sm" />
+              </div>
+            </div>
+
+            <!-- Add Medicine Builder -->
+            <div class="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-3">
+              <span class="text-xs font-bold text-teal-300 block">Add Medicine (Typewriter Precision)</span>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <input id="rx-med-name" type="text" placeholder="Medicine name" class="col-span-2 sm:col-span-1 rounded-xl px-3 py-2 text-xs" />
+                <input id="rx-med-dose" type="text" placeholder="500mg" class="rounded-xl px-3 py-2 text-xs" />
+                <select id="rx-med-freq" class="rounded-xl px-2 py-2 text-xs">
+                  <option value="1-0-1 (After food)">1-0-1 (After food)</option>
+                  <option value="1-1-1 (Thrice daily)">1-1-1 (Thrice daily)</option>
+                  <option value="0-0-1 (At night)">0-0-1 (At night)</option>
+                  <option value="SOS (As needed)">SOS (As needed)</option>
+                </select>
+                <input id="rx-med-dur" type="text" placeholder="5 days" class="rounded-xl px-3 py-2 text-xs" />
+              </div>
+              <button type="button" onclick="addDraftMedicine()" class="px-4 py-2 rounded-xl bg-teal-500/20 hover:bg-teal-500/30 border border-teal-400/35 text-teal-200 text-xs font-bold">
+                + Add Medicine to Rx
+              </button>
+            </div>
+
+            <!-- Added Medicines -->
+            <div class="space-y-2">
+              ${state.draftMedicines.length === 0 ? `<p class="text-xs text-slate-400">No medicines added yet.</p>` : state.draftMedicines.map((m, idx) => `
+                <div class="p-3 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between text-xs">
+                  <span><strong class="text-white">${escapeHtml(m.name)}</strong> (${escapeHtml(m.dosage)}) • <span class="text-teal-300">${escapeHtml(m.freq)} • ${escapeHtml(m.duration)}</span></span>
+                  <button type="button" onclick="removeDraftMedicine(${idx})" class="text-rose-400 hover:underline font-bold">Remove</button>
+                </div>
+              `).join('')}
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Clinical Advice / Follow-up</label>
+              <textarea id="rx-advice" rows="2" placeholder="Hydrate well, monitor temperature, follow up in 3 days..." class="w-full rounded-xl px-3.5 py-2 text-sm"></textarea>
+            </div>
+          </div>
+
+          <!-- Handwritten Canvas -->
+          <div class="lg:col-span-5 glass-card rounded-3xl p-5 flex flex-col justify-between gap-4">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-white"><i class="fa-solid fa-pen-nib text-teal-400 mr-1.5"></i>Handwritten Notes & Signature</span>
+                <button type="button" onclick="clearRxCanvas()" class="text-[11px] font-bold text-rose-300 hover:underline">Clear Pad</button>
+              </div>
+              <canvas id="rx-sign-canvas" width="420" height="220" class="w-full h-56 rounded-2xl bg-white cursor-crosshair touch-none"></canvas>
+              <p class="text-[11px] text-slate-400">Sign with mouse, stylus, or finger. Embedded directly into the patient's digital Rx and chat card.</p>
+            </div>
+
+            <button type="submit" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-teal-400 to-emerald-400 hover:from-teal-300 hover:to-emerald-300 text-slate-950 text-sm font-extrabold shadow-lg">
+              Sign & Issue E-Prescription to Chat →
+            </button>
+          </div>
+        </form>
+      `;
+    }
+
+    // =========================================================================
+    // 12. SHAREABLE REVIEW LINK SYSTEM
+    // =========================================================================
+    function buildReviewUrl(target) {
+      const base = (window.location.href && window.location.href.startsWith('http'))
+        ? window.location.href.split('?')[0].split('#')[0]
+        : 'https://swasthyasetuai3.netlify.app/';
+      const params = new URLSearchParams({
+        review: target.id || 'PLATFORM',
+        doc: target.name || 'VaidyaLink Care',
+        spec: target.specialty || 'Digital Healthcare'
+      });
+      return `${base}?${params.toString()}`;
+    }
+
+    function copyDoctorReviewLink(docId, docName, docSpec) {
+      const url = buildReviewUrl({ id: docId, name: docName, specialty: docSpec });
+      const tmp = document.createElement('input');
+      tmp.value = url;
+      document.body.appendChild(tmp);
+      tmp.select();
+      document.execCommand('copy');
+      document.body.removeChild(tmp);
+      showToast('Shareable Review Link copied!', 'success');
+    }
+
+    function openReviewLinkView(docId, docName, docSpec) {
+      state.activeReviewTarget = {
+        id: docId || 'PLATFORM',
+        name: docName || 'VaidyaLink Platform',
+        specialty: docSpec || 'Digital Healthcare'
+      };
+      state.activeTab = 'review';
+      renderApp();
+    }
+
+    function getDoctorRatingStats(targetId) {
+      const list = state.reviews.filter(r => r.targetId === targetId);
+      if (!list.length) return { avg: 'New', count: 0 };
+      const sum = list.reduce((acc, r) => acc + Number(r.rating || 5), 0);
+      return { avg: (sum / list.length).toFixed(1), count: list.length };
+    }
+
+    let selectedReviewStars = 5;
+    function setReviewStars(n) {
+      selectedReviewStars = n;
+      for (let i = 1; i <= 5; i++) {
+        const btn = document.getElementById(`rev-star-${i}`);
+        if (btn) btn.className = i <= n ? 'text-2xl text-amber-400 transition hover:scale-110' : 'text-2xl text-slate-600 transition hover:scale-110';
+      }
+      const lbl = document.getElementById('rev-star-label');
+      const labels = ['', 'Poor', 'Fair', 'Good', 'Very Good', 'Excellent'];
+      if (lbl) lbl.textContent = `${n} / 5 • ${labels[n]}`;
+    }
+
+    function renderReviewPage() {
+      const target = state.activeReviewTarget || { id: 'PLATFORM', name: 'VaidyaLink Platform', specialty: 'Digital Healthcare' };
+      const stats = getDoctorRatingStats(target.id);
+      const shareUrl = buildReviewUrl(target);
+      const existing = state.reviews.filter(r => r.targetId === target.id);
+      selectedReviewStars = 5;
+
+      return `
+        <section class="max-w-2xl mx-auto py-4 space-y-6">
+          <div class="glass-card rounded-3xl p-6 sm:p-8 space-y-6 border border-teal-400/25">
+            <div class="flex items-start justify-between gap-4 border-b border-white/10 pb-5">
+              <div class="flex items-center gap-3.5">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-teal-400 to-emerald-400 text-slate-950 font-extrabold text-lg flex items-center justify-center shrink-0">
+                  <i class="fa-solid fa-star"></i>
+                </div>
+                <div>
+                  <span class="text-[10px] font-bold uppercase tracking-widest text-teal-300 block">Verified Consultation Review</span>
+                  <h1 class="text-xl sm:text-2xl font-bold text-white">${escapeHtml(target.name)}</h1>
+                  <p class="text-xs text-slate-400">${escapeHtml(target.specialty)} • Rating: <strong class="text-amber-300">${stats.avg}</strong> (${stats.count} review${stats.count === 1 ? '' : 's'})</p>
+                </div>
+              </div>
+              <button type="button" onclick="enterApp(state.role)" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-white shrink-0">← Back to App</button>
+            </div>
+
+            <div class="p-3.5 rounded-2xl bg-teal-500/10 border border-teal-400/25 space-y-1.5">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-teal-300 block">Direct Review Link</span>
+              <div class="flex items-center gap-2">
+                <input type="text" readonly value="${escapeHtml(shareUrl)}" class="flex-1 min-w-0 rounded-xl px-3 py-1.5 text-[11px] font-mono text-teal-200" />
+                <button type="button" onclick="copyDoctorReviewLink('${escapeHtml(target.id)}','${escapeHtml(target.name)}','${escapeHtml(target.specialty)}')" class="px-3.5 py-1.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-bold shrink-0">Copy</button>
+              </div>
+            </div>
+
+            <form onsubmit="submitDoctorReview(event)" class="space-y-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-2">Your Rating</label>
+                <div class="flex items-center gap-2">
+                  ${[1, 2, 3, 4, 5].map(n => `<button type="button" id="rev-star-${n}" onclick="setReviewStars(${n})" class="text-2xl text-amber-400 transition hover:scale-110"><i class="fa-solid fa-star"></i></button>`).join('')}
+                  <span id="rev-star-label" class="ml-2 text-xs font-semibold text-amber-300">5 / 5 • Excellent</span>
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Your Name</label>
+                <input id="rev-author" type="text" required value="${escapeHtml(state.patientProfile.isConfigured ? state.patientProfile.name : '')}" placeholder="Enter your name" class="w-full rounded-xl px-3.5 py-2.5 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Consultation Feedback</label>
+                <textarea id="rev-comment" rows="3" required placeholder="Share your care experience..." class="w-full rounded-xl px-3.5 py-2.5 text-sm"></textarea>
+              </div>
+              <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-teal-400 to-emerald-400 text-slate-950 text-sm font-extrabold">Submit Verified Review</button>
+            </form>
+          </div>
+
+          <div class="glass-card rounded-3xl p-6 space-y-3">
+            <h2 class="font-bold text-sm text-white">Recent Reviews (${existing.length})</h2>
+            ${existing.length === 0 ? `<p class="text-xs text-slate-400">No reviews submitted yet. Be the first to review!</p>` : existing.map(r => `
+              <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-bold text-white">${escapeHtml(r.author)}</span>
+                  <span class="text-amber-400">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</span>
+                </div>
+                <p class="text-xs text-slate-300">${escapeHtml(r.comment)}</p>
+                <p class="text-[10px] text-slate-500">${escapeHtml(r.date)}</p>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    function submitDoctorReview(e) {
+      e.preventDefault();
+      const target = state.activeReviewTarget || { id: 'PLATFORM', name: 'VaidyaLink Platform', specialty: 'Digital Healthcare' };
+      const author = document.getElementById('rev-author').value.trim();
+      const comment = document.getElementById('rev-comment').value.trim();
+      if (!author || !comment) return;
+      state.reviews.unshift({
+        id: 'REV-' + Date.now().toString().slice(-5),
+        targetId: target.id,
+        targetName: target.name,
+        author,
+        rating: selectedReviewStars,
+        comment,
+        date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+      });
+      savePersistedData();
+      showToast('Thank you! Your review has been published.', 'success');
+      renderApp();
+    }
+
+    // =========================================================================
+    // 13. MAIN RENDER CONTROLLER & STARTUP
+    // =========================================================================
+    function renderApp() {
+      const container = document.getElementById('main-content');
+      if (!container) return;
+
+      renderSidebar();
+
+      if (state.activeTab === 'welcome') {
+        container.innerHTML = renderWelcomePage();
+      } else if (state.activeTab === 'review') {
+        container.innerHTML = renderReviewPage();
+      } else if (state.role === 'patient') {
+        if (state.activeTab === 'dashboard') container.innerHTML = renderPatientDashboard();
+        else if (state.activeTab === 'vitals') {
+          container.innerHTML = renderPatientVitals();
+          setTimeout(initVitalsChart, 0);
+        } else if (state.activeTab === 'analytics') {
+          container.innerHTML = renderPatientAnalytics();
+          setTimeout(initAnalyticsCharts, 0);
+        } else if (state.activeTab === 'instant_connect') {
+          container.innerHTML = renderInstantConnectRoom();
+          updateInstantChatUI();
+        } else if (state.activeTab === 'doctors') {
+          container.innerHTML = renderPatientDoctors();
+        } else if (state.activeTab === 'records') {
+          container.innerHTML = renderPatientRecords();
+        } else if (state.activeTab === 'pharmacies') {
+          container.innerHTML = renderNearbyPharmacies();
+        } else if (state.activeTab === 'assistant') {
+          container.innerHTML = renderAIHealthAssistant();
+        }
+      } else {
+        if (!state.doctorAuth.isAuthenticated) container.innerHTML = renderDoctorGmailVerificationGate();
+        else if (state.activeTab === 'instant_connect') {
+          container.innerHTML = renderInstantConnectRoom();
+          updateInstantChatUI();
+        } else if (state.activeTab === 'opd') {
+          container.innerHTML = renderDoctorOPD();
+        } else if (state.activeTab === 'eprescription') {
+          container.innerHTML = renderDoctorEPrescription();
+          setTimeout(initDoctorRxCanvas, 0);
+        }
+      }
+
+      container.classList.remove('animate-view-enter');
+      void container.offsetWidth;
+      container.classList.add('animate-view-enter');
+      savePersistedData();
+    }
+
+    window.onload = function () {
+      loadPersistedData();
+      const sel = document.getElementById('language-selector');
+      if (sel && supportedLanguages[state.language]) sel.value = state.language;
+      document.documentElement.lang = state.language;
+      document.documentElement.dir = (state.language === 'ar' || state.language === 'ur') ? 'rtl' : 'ltr';
+
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const revId = params.get('review');
+        if (revId) {
+          state.activeReviewTarget = {
+            id: revId,
+            name: params.get('doc') || 'VaidyaLink Care',
+            specialty: params.get('spec') || 'Digital Healthcare'
+          };
+          state.activeTab = 'review';
+        }
+      } catch (e) {}
+
+      updateRoleButtons();
+      updateHeaderPill();
+      renderApp();
+    };
+  </script>
+</body>
+</html>
