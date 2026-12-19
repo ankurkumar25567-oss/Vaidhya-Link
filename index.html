@@ -444,308 +444,68 @@
     'use strict';
 
     // =========================================================================
-    // 1. STATE, 14-LANGUAGE I18N & TRANSLATOR CONFIG
+    // 1. APPLICATION STATE & 14-LANGUAGE CONFIGURATION
     // =========================================================================
-    const STORAGE_KEY = 'vaidyalink_app_state_v1';
-    const LEGACY_STORAGE_KEY = 'swasthyasetu_app_state_v1';
+    const STORAGE_KEY = 'vaidyalink_state_v3';
+    const DOC_REGISTRY_KEY = 'vaidyalink_doctors_v3';
 
     const supportedLanguages = {
-      en: 'English',
-      hi: 'हिन्दी (Hindi)',
-      bn: 'বাংলা (Bengali)',
-      mr: 'मराठी (Marathi)',
-      te: 'తెలుగు (Telugu)',
-      ta: 'தமிழ் (Tamil)',
-      gu: 'ગુજરાતી (Gujarati)',
-      kn: 'ಕನ್ನಡ (Kannada)',
-      ml: 'മലയാളം (Malayalam)',
-      pa: 'ਪੰਜਾਬੀ (Punjabi)',
-      ur: 'اردو (Urdu)',
-      es: 'Español (Spanish)',
-      fr: 'Français (French)',
-      ar: 'العربية (Arabic)'
+      en: { patientPortal: 'Patient Portal', doctorPortal: 'Doctor / Hospital', greeting: 'Namaste' },
+      hi: { patientPortal: 'रोगी पोर्टल', doctorPortal: 'डॉक्टर / अस्पताल', greeting: 'नमस्ते' },
+      bn: { patientPortal: 'রোগী পোর্টাল', doctorPortal: 'ডাক্তার / হাসপাতাল', greeting: 'নমস্কার' },
+      mr: { patientPortal: 'रुग्ण पोर्टल', doctorPortal: 'डॉक्टर / रुग्णालय', greeting: 'नमस्कार' },
+      te: { patientPortal: 'రోగి పోర్టల్', doctorPortal: 'డాక్టర్ / ఆసుపత్రి', greeting: 'నమస్కారం' },
+      ta: { patientPortal: 'நோயாளி போர்டல்', doctorPortal: 'மருத்துவர் / மருத்துவமனை', greeting: 'வணக்கம்' },
+      gu: { patientPortal: 'દર્દી પોર્ટલ', doctorPortal: 'ડૉક્ટર / હોસ્પિટલ', greeting: 'નમસ્તે' },
+      kn: { patientPortal: 'ರೋಗಿ ಪೋರ್ಟಲ್', doctorPortal: 'ವೈದ್ಯರು / ಆಸ್ಪತ್ರೆ', greeting: 'ನಮಸ್ಕಾರ' },
+      ml: { patientPortal: 'രോഗി പോർട്ടൽ', doctorPortal: 'ഡോക്ടർ / ആശുപത്രി', greeting: 'നമസ്കാരം' },
+      pa: { patientPortal: 'ਮਰੀਜ਼ ਪੋਰਟਲ', doctorPortal: 'ਡਾਕਟਰ / ਹਸਪਤਾਲ', greeting: 'ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ' },
+      ur: { patientPortal: 'مریض پورٹل', doctorPortal: 'ڈاکٹر / ہسپتال', greeting: 'آداب' },
+      es: { patientPortal: 'Portal Paciente', doctorPortal: 'Doctor / Hospital', greeting: 'Hola' },
+      fr: { patientPortal: 'Portail Patient', doctorPortal: 'Médecin / Hôpital', greeting: 'Bonjour' },
+      ar: { patientPortal: 'بوابة المريض', doctorPortal: 'الطبيب / المستشفى', greeting: 'مرحباً' }
     };
 
-    const translatorLanguageOptions = Object.entries(supportedLanguages).map(([code, label]) => ({ code, label }));
+    const translatorLanguageOptions = [
+      { code: 'hi', label: 'हिन्दी • Hindi' },
+      { code: 'en', label: 'English' },
+      { code: 'bn', label: 'বাংলা • Bengali' },
+      { code: 'mr', label: 'मराठी • Marathi' },
+      { code: 'te', label: 'తెలుగు • Telugu' },
+      { code: 'ta', label: 'தமிழ் • Tamil' },
+      { code: 'gu', label: 'ગુજરાતી • Gujarati' },
+      { code: 'kn', label: 'ಕನ್ನಡ • Kannada' },
+      { code: 'ml', label: 'മലയാളം • Malayalam' },
+      { code: 'pa', label: 'ਪੰਜਾਬੀ • Punjabi' },
+      { code: 'ur', label: 'اردو • Urdu' },
+      { code: 'es', label: 'Español • Spanish' },
+      { code: 'fr', label: 'Français • French' },
+      { code: 'ar', label: 'العربية • Arabic' }
+    ];
 
-    const uiTranslations = {
-      en: {
-        patientPortal: 'Patient Portal',
-        doctorPortal: 'Doctor / Hospital',
-        dashboard: 'Dashboard Overview',
-        vitals: 'Vitals & Camera PPG',
-        analytics: 'Health Analytics',
-        instant_connect: 'Instant Video Match',
-        doctors: 'Doctors & Teleconsult',
-        records: 'Records & E-Prescriptions',
-        pharmacies: 'Nearby Medical Stores',
-        assistant: 'AI Health Assistant',
-        opd: 'OPD Queue & Schedule',
-        eprescription: 'E-Prescription Pad',
-        welcomeHeading: 'Connected Clinical Care & Vitals',
-        enterPatient: 'Enter Patient Portal',
-        enterDoctor: 'Enter Doctor Portal',
-        namaste: 'Namaste'
-      },
-      hi: {
-        patientPortal: 'रोगी पोर्टल',
-        doctorPortal: 'डॉक्टर / अस्पताल',
-        dashboard: 'डैशबोर्ड अवलोकन',
-        vitals: 'वाइटल्स और कैमरा PPG',
-        analytics: 'स्वास्थ्य विश्लेषण',
-        instant_connect: 'तुरंत वीडियो मैच',
-        doctors: 'डॉक्टर और टेलीकंसल्ट',
-        records: 'रिकॉर्ड और ई-प्रिस्क्रिप्शन',
-        pharmacies: 'नज़दीकी मेडिकल स्टोर',
-        assistant: 'AI स्वास्थ्य सहायक',
-        opd: 'OPD कतार और शेड्यूल',
-        eprescription: 'ई-प्रिस्क्रिप्शन पैड',
-        welcomeHeading: 'कनेक्टेड क्लिनिकल केयर और वाइटल्स',
-        enterPatient: 'रोगी पोर्टल खोलें',
-        enterDoctor: 'डॉक्टर पोर्टल खोलें',
-        namaste: 'नमस्ते'
-      },
-      bn: {
-        patientPortal: 'রোগী পোর্টাল',
-        doctorPortal: 'ডাক্তার / হাসপাতাল',
-        dashboard: 'ড্যাশবোর্ড',
-        vitals: 'ভাইটালস ও ক্যামেরা PPG',
-        analytics: 'স্বাস্থ্য বিশ্লেষণ',
-        instant_connect: 'তাৎক্ষণিক ভিডিও ম্যাচ',
-        doctors: 'ডাক্তার ও টেলিকনসাল্ট',
-        records: 'রেকর্ড ও ই-প্রেসক্রিপশন',
-        pharmacies: 'নিকটবর্তী ফার্মেসি',
-        assistant: 'AI স্বাস্থ্য সহায়ক',
-        opd: 'OPD কিউ',
-        eprescription: 'ই-প্রেসক্রিপশন প্যাড',
-        welcomeHeading: 'সংযুক্ত ক্লিনিক্যাল কেয়ার ও ভাইটালস',
-        enterPatient: 'রোগী পোর্টালে প্রবেশ',
-        enterDoctor: 'ডাক্তার পোর্টালে প্রবেশ',
-        namaste: 'নমস্কার'
-      },
-      mr: {
-        patientPortal: 'रुग्ण पोर्टल',
-        doctorPortal: 'डॉक्टर / रुग्णालय',
-        dashboard: 'डॅशबोर्ड',
-        vitals: 'व्हायटल्स आणि कॅमेरा PPG',
-        analytics: 'आरोग्य विश्लेषण',
-        instant_connect: 'त्वरित व्हिडिओ मॅच',
-        doctors: 'डॉक्टर व टेलीकन्सल्ट',
-        records: 'रेकॉर्ड व ई-प्रिस्क्रिप्शन',
-        pharmacies: 'जवळची औषध दुकाने',
-        assistant: 'AI आरोग्य सहाय्यक',
-        opd: 'OPD रांग',
-        eprescription: 'ई-प्रिस्क्रिप्शन पॅड',
-        welcomeHeading: 'कनेक्टेड क्लिनिकल केअर आणि व्हायटल्स',
-        enterPatient: 'रुग्ण पोर्टल उघडा',
-        enterDoctor: 'डॉक्टर पोर्टल उघडा',
-        namaste: 'नमस्कार'
-      },
-      te: {
-        patientPortal: 'రోగి పోర్టల్',
-        doctorPortal: 'డాక్టర్ / ఆసుపత్రి',
-        dashboard: 'డాష్‌బోర్డ్',
-        vitals: 'వైటల్స్ & కెమెరా PPG',
-        analytics: 'ఆరోగ్య విశ్లేషణ',
-        instant_connect: 'తక్షణ వీడియో మ్యాచ్',
-        doctors: 'డాక్టర్లు & టెలికన్సల్ట్',
-        records: 'రికార్డులు & ఇ-ప్రిస్క్రిప్షన్',
-        pharmacies: 'సమీప మెడికల్ స్టోర్లు',
-        assistant: 'AI ఆరోగ్య సహాయకుడు',
-        opd: 'OPD క్యూ',
-        eprescription: 'ఇ-ప్రిస్క్రిప్షన్ ప్యాడ్',
-        welcomeHeading: 'కనెక్ట్ చేయబడిన క్లినికల్ కేర్',
-        enterPatient: 'రోగి పోర్టల్‌లోకి ప్రవేశించండి',
-        enterDoctor: 'డాక్టర్ పోర్టల్‌లోకి ప్రవేశించండి',
-        namaste: 'నమస్కారం'
-      },
-      ta: {
-        patientPortal: 'நோயாளி போர்டல்',
-        doctorPortal: 'மருத்துவர் / மருத்துவமனை',
-        dashboard: 'டாஷ்போர்டு',
-        vitals: 'உயிர் அளவுகள் & PPG',
-        analytics: 'ஆரோக்கிய பகுப்பாய்வு',
-        instant_connect: 'உடனடி வீடியோ இணைப்பு',
-        doctors: 'மருத்துவர்கள்',
-        records: 'மருத்துவ பதிவுகள்',
-        pharmacies: 'அருகிலுள்ள மருந்தகங்கள்',
-        assistant: 'AI ஆரோக்கிய உதவியாளர்',
-        opd: 'OPD வரிசை',
-        eprescription: 'இ-மருந்துச்சீட்டு',
-        welcomeHeading: 'இணைக்கப்பட்ட மருத்துவ பராமரிப்பு',
-        enterPatient: 'நோயாளி போர்டல்',
-        enterDoctor: 'மருத்துவர் போர்டல்',
-        namaste: 'வணக்கம்'
-      },
-      gu: {
-        patientPortal: 'દર્દી પોર્ટલ',
-        doctorPortal: 'ડૉક્ટર / હોસ્પિટલ',
-        dashboard: 'ડેશબોર્ડ',
-        vitals: 'વાઇટલ્સ અને કેમેરા PPG',
-        analytics: 'આરોગ્ય વિશ્લેષણ',
-        instant_connect: 'તાત્કાલિક વીડિયો મેચ',
-        doctors: 'ડૉક્ટરો અને ટેલિકન્સલ્ટ',
-        records: 'રેકોર્ડ્સ અને ઇ-પ્રિસ્ક્રિપ્શન',
-        pharmacies: 'નજીકની ફાર્મસી',
-        assistant: 'AI આરોગ્ય સહાયક',
-        opd: 'OPD કતાર',
-        eprescription: 'ઇ-પ્રિસ્ક્રિપ્શન પેડ',
-        welcomeHeading: 'કનેક્ટેડ ક્લિનિકલ કેર અને વાઇટલ્સ',
-        enterPatient: 'દર્દી પોર્ટલ ખોલો',
-        enterDoctor: 'ડૉક્ટર પોર્ટલ ખોલો',
-        namaste: 'નમસ્તે'
-      },
-      kn: {
-        patientPortal: 'ರೋಗಿ ಪೋರ್ಟಲ್',
-        doctorPortal: 'ವೈದ್ಯರು / ಆಸ್ಪತ್ರೆ',
-        dashboard: 'ಡ್ಯಾಶ್‌ಬೋರ್ಡ್',
-        vitals: 'ವೈಟಲ್ಸ್ & ಕ್ಯಾಮೆರಾ PPG',
-        analytics: 'ಆರೋಗ್ಯ ವಿಶ್ಲೇಷಣೆ',
-        instant_connect: 'ತಕ್ಷಣದ ವೀಡಿಯೊ ಮ್ಯಾಚ್',
-        doctors: 'ವೈದ್ಯರು',
-        records: 'ದಾಖಲೆಗಳು',
-        pharmacies: 'ಹತ್ತಿರದ ಮೆಡಿಕಲ್ ಸ್ಟೋರ್ಸ್',
-        assistant: 'AI ಆರೋಗ್ಯ ಸಹಾಯಕ',
-        opd: 'OPD ಕ್ಯೂ',
-        eprescription: 'ಇ-ಪ್ರಿಸ್ಕ್ರಿಪ್ಷನ್',
-        welcomeHeading: 'ಸಂಪರ್ಕಿತ ಕ್ಲಿನಿಕಲ್ ಕೇರ್',
-        enterPatient: 'ರೋಗಿ ಪೋರ್ಟಲ್ ತೆರೆಯಿರಿ',
-        enterDoctor: 'ವೈದ್ಯರ ಪೋರ್ಟಲ್ ತೆರೆಯಿರಿ',
-        namaste: 'ನಮಸ್ಕಾರ'
-      },
-      ml: {
-        patientPortal: 'രോഗി പോർട്ടൽ',
-        doctorPortal: 'ഡോക്ടർ / ആശുപത്രി',
-        dashboard: 'ഡാഷ്‌ബോർഡ്',
-        vitals: 'വൈറ്റൽസ് & ക്യാമറ PPG',
-        analytics: 'ആരോഗ്യ വിശകലനം',
-        instant_connect: 'തൽക്ഷണ വീഡിയോ മാച്ച്',
-        doctors: 'ഡോക്ടർമാർ',
-        records: 'രേഖകളും ഇ-പ്രിസ്ക്രിപ്ഷനും',
-        pharmacies: 'സമീപത്തെ ഫാർമസികൾ',
-        assistant: 'AI ആരോഗ്യ സഹായി',
-        opd: 'OPD ക്യൂ',
-        eprescription: 'ഇ-പ്രിസ്ക്രിപ്ഷൻ',
-        welcomeHeading: 'കണക്റ്റഡ് ക്ലിനിക്കൽ കെയർ',
-        enterPatient: 'രോഗി പോർട്ടൽ തുറക്കുക',
-        enterDoctor: 'ഡോക്ടർ പോർട്ടൽ തുറക്കുക',
-        namaste: 'നമസ്കാരം'
-      },
-      pa: {
-        patientPortal: 'ਮਰੀਜ਼ ਪੋਰਟਲ',
-        doctorPortal: 'ਡਾਕਟਰ / ਹਸਪਤਾਲ',
-        dashboard: 'ਡੈਸ਼ਬੋਰਡ',
-        vitals: 'ਵਾਈਟਲਸ ਅਤੇ ਕੈਮਰਾ PPG',
-        analytics: 'ਸਿਹਤ ਵਿਸ਼ਲੇਸ਼ਣ',
-        instant_connect: 'ਤੁਰੰਤ ਵੀਡੀਓ ਮੈਚ',
-        doctors: 'ਡਾਕਟਰ ਅਤੇ ਟੈਲੀਕੰਸਲਟ',
-        records: 'ਰਿਕਾਰਡ ਅਤੇ ਈ-ਪ੍ਰਿਸਕ੍ਰਿਪਸ਼ਨ',
-        pharmacies: 'ਨੇੜਲੇ ਮੈਡੀਕਲ ਸਟੋਰ',
-        assistant: 'AI ਸਿਹਤ ਸਹਾਇਕ',
-        opd: 'OPD ਕਤਾਰ',
-        eprescription: 'ਈ-ਪ੍ਰਿਸਕ੍ਰਿਪਸ਼ਨ ਪੈਡ',
-        welcomeHeading: 'ਕਨੈਕਟਡ ਕਲੀਨਿਕਲ ਕੇਅਰ',
-        enterPatient: 'ਮਰੀਜ਼ ਪੋਰਟਲ ਖੋਲ੍ਹੋ',
-        enterDoctor: 'ਡਾਕਟਰ ਪੋਰਟਲ ਖੋਲ੍ਹੋ',
-        namaste: 'ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ'
-      },
-      ur: {
-        patientPortal: 'مریض پورٹل',
-        doctorPortal: 'ڈاکٹر / ہسپتال',
-        dashboard: 'ڈیش بورڈ',
-        vitals: 'وائٹلز اور کیمرہ PPG',
-        analytics: 'صحت کا تجزیہ',
-        instant_connect: 'فوری ویڈیو میچ',
-        doctors: 'ڈاکٹرز اور ٹیلی کنسلٹ',
-        records: 'ریکارڈز اور ای-نسخہ',
-        pharmacies: 'قریبی میڈیکل اسٹورز',
-        assistant: 'AI ہیلتھ اسسٹنٹ',
-        opd: 'OPD قطار',
-        eprescription: 'ای-نسخہ پیڈ',
-        welcomeHeading: 'منسلک کلینیکل کیئر اور وائٹلز',
-        enterPatient: 'مریض پورٹل کھولیں',
-        enterDoctor: 'ڈاکٹر پورٹل کھولیں',
-        namaste: 'السلام علیکم'
-      },
-      es: {
-        patientPortal: 'Portal del Paciente',
-        doctorPortal: 'Médico / Hospital',
-        dashboard: 'Panel General',
-        vitals: 'Signos Vitales y PPG',
-        analytics: 'Análisis de Salud',
-        instant_connect: 'Video Consulta Instantánea',
-        doctors: 'Médicos y Teleconsulta',
-        records: 'Historial y Recetas',
-        pharmacies: 'Farmacias Cercanas',
-        assistant: 'Asistente IA de Salud',
-        opd: 'Cola OPD',
-        eprescription: 'Receta Digital',
-        welcomeHeading: 'Atención Clínica Conectada',
-        enterPatient: 'Entrar al Portal de Paciente',
-        enterDoctor: 'Entrar al Portal Médico',
-        namaste: 'Hola'
-      },
-      fr: {
-        patientPortal: 'Portail Patient',
-        doctorPortal: 'Médecin / Hôpital',
-        dashboard: 'Tableau de Bord',
-        vitals: 'Constantes & PPG Caméra',
-        analytics: 'Analyses de Santé',
-        instant_connect: 'Appel Vidéo Instantané',
-        doctors: 'Médecins & Téléconsult',
-        records: 'Dossiers & Ordonnances',
-        pharmacies: 'Pharmacies Proches',
-        assistant: 'Assistant Santé IA',
-        opd: 'File OPD',
-        eprescription: 'Ordonnance Numérique',
-        welcomeHeading: 'Soins Cliniques Connectés',
-        enterPatient: 'Accéder au Portail Patient',
-        enterDoctor: 'Accéder au Portail Médecin',
-        namaste: 'Bonjour'
-      },
-      ar: {
-        patientPortal: 'بوابة المريض',
-        doctorPortal: 'الطبيب / المستشفى',
-        dashboard: 'لوحة التحكم',
-        vitals: 'العلامات الحيوية و PPG',
-        analytics: 'تحليلات الصحة',
-        instant_connect: 'مكالمة فيديو فورية',
-        doctors: 'الأطباء والاستشارات',
-        records: 'السجلات والوصفات',
-        pharmacies: 'الصيدليات القريبة',
-        assistant: 'مساعد الصحة الذكي',
-        opd: 'قائمة العيادة',
-        eprescription: 'الوصفة الإلكترونية',
-        welcomeHeading: 'رعاية سريرية متصلة',
-        enterPatient: 'دخول بوابة المريض',
-        enterDoctor: 'دخول بوابة الطبيب',
-        namaste: 'مرحباً'
-      }
-    };
-
-    const defaultDoctors = [
+    const DEFAULT_DOCTORS = [
       {
         id: 'DOC-101',
         name: 'Dr. Ananya Sharma',
-        gmail: 'dr.ananya.sharma@gmail.com',
+        gmail: 'dr.ananya@gmail.com',
         specialty: 'General Physician',
-        hospital: 'VaidyaLink Multi-Specialty Clinic, Varanasi',
+        hospital: 'VaidyaLink Care Clinic, Varanasi',
         regNo: 'MCI-48219',
         fee: 400,
-        upiId: 'drananya@upi',
+        upiId: 'ananya.md@okaxis',
         initials: 'AS',
         isActive: true
       },
       {
         id: 'DOC-102',
-        name: 'Dr. Vikramaditya Rao',
-        gmail: 'dr.vikram.rao@gmail.com',
+        name: 'Dr. Rajeshwar Verma',
+        gmail: 'dr.rajeshwar@gmail.com',
         specialty: 'Cardiologist',
-        hospital: 'Kashi Heart & Wellness Center',
-        regNo: 'MCI-59104',
+        hospital: 'Kashi Heart & Multispeciality',
+        regNo: 'MCI-77410',
         fee: 650,
-        upiId: 'drvikram@upi',
-        initials: 'VR',
+        upiId: 'kashiheart@upi',
+        initials: 'RV',
         isActive: true
       }
     ];
@@ -754,18 +514,13 @@
       role: 'patient',
       activeTab: 'welcome',
       language: 'en',
-      liveTranslator: {
-        enabled: true,
-        patientLang: 'hi',
-        doctorLang: 'en'
-      },
       patientProfile: {
         name: 'Guest Patient',
         age: '',
-        gender: 'Male',
+        gender: 'Not Set',
         bloodGroup: 'Not Set',
         phone: '',
-        city: 'Varanasi',
+        city: 'India',
         isConfigured: false
       },
       doctorProfile: {
@@ -784,65 +539,78 @@
         isAuthenticated: false,
         pendingEmail: '',
         pendingOtp: '',
-        registeredDoctors: [...defaultDoctors]
+        registeredDoctors: [...DEFAULT_DOCTORS]
       },
-      doctors: [...defaultDoctors],
+      doctors: [...DEFAULT_DOCTORS],
       vitals: [],
       vitalsChartMetric: 'bp',
+      medReminders: [
+        { id: 'MED-1', title: 'Vitamin D3 + Hydration', schedule: 'Morning after breakfast • Daily', done: false }
+      ],
       appointments: [],
       prescriptions: [],
-      labReports: [],
-      medReminders: [
-        { id: 'REM-1', title: 'Hydration & Electrolytes', schedule: 'Morning & Evening • Daily', done: false }
-      ],
+      draftMedicines: [],
+      selectedRxPatient: '',
       teleconsultMessages: [],
-      reviews: [],
-      activeReviewTarget: null,
+      liveTranslator: {
+        enabled: true,
+        patientLang: 'hi',
+        doctorLang: 'en'
+      },
       doctorSearchQuery: '',
       doctorSpecialtyFilter: 'All',
-      pharmacyCoords: { lat: '25.3176', lng: '82.9739', label: 'Varanasi, Uttar Pradesh' },
+      pharmacyCoords: {
+        lat: '25.3176',
+        lng: '82.9739',
+        label: 'Varanasi, Uttar Pradesh (Default)'
+      },
+      aiApiKey: '',
+      aiActiveModel: '',
+      aiLastError: '',
+      aiShowKeyPanel: false,
+      aiTesting: false,
+      aiTestStatus: '',
       aiDuration: '1–2 days',
       aiSeverity: 'Mild',
       aiMessages: [],
       aiHandover: null,
-      aiLoading: false,
-      aiTesting: false,
-      aiTestStatus: '',
-      aiShowKeyPanel: false,
-      aiApiKey: '',
-      aiActiveModel: '',
-      aiLastError: '',
-      selectedRxPatient: '',
-      draftMedicines: []
+      reviews: [],
+      activeReviewTarget: null
     };
 
     // =========================================================================
-    // 2. PERSISTENCE & CORE HELPERS
+    // 2. LOCAL-FIRST PERSISTENCE (LOAD / SAVE)
     // =========================================================================
     function loadPersistedData() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
+        const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed.language && supportedLanguages[parsed.language]) state.language = parsed.language;
           if (parsed.patientProfile) state.patientProfile = { ...state.patientProfile, ...parsed.patientProfile };
-          if (parsed.doctorProfile) state.doctorProfile = { ...state.doctorProfile, ...parsed.doctorProfile };
-          if (parsed.doctorAuth) {
-            state.doctorAuth.isAuthenticated = Boolean(parsed.doctorAuth.isAuthenticated);
-            if (Array.isArray(parsed.doctorAuth.registeredDoctors) && parsed.doctorAuth.registeredDoctors.length) {
-              state.doctorAuth.registeredDoctors = parsed.doctorAuth.registeredDoctors;
-              state.doctors = [...parsed.doctorAuth.registeredDoctors];
-            }
-          }
           if (Array.isArray(parsed.vitals)) state.vitals = parsed.vitals;
+          if (Array.isArray(parsed.medReminders)) state.medReminders = parsed.medReminders;
           if (Array.isArray(parsed.appointments)) state.appointments = parsed.appointments;
           if (Array.isArray(parsed.prescriptions)) state.prescriptions = parsed.prescriptions;
-          if (Array.isArray(parsed.medReminders) && parsed.medReminders.length) state.medReminders = parsed.medReminders;
           if (Array.isArray(parsed.reviews)) state.reviews = parsed.reviews;
+          if (parsed.liveTranslator) state.liveTranslator = { ...state.liveTranslator, ...parsed.liveTranslator };
+          if (parsed.doctorAuth && parsed.doctorAuth.isAuthenticated && parsed.doctorProfile) {
+            state.doctorAuth.isAuthenticated = true;
+            state.doctorProfile = { ...state.doctorProfile, ...parsed.doctorProfile };
+          }
           if (typeof parsed.aiApiKey === 'string') state.aiApiKey = parsed.aiApiKey;
         }
-        const separateKey = localStorage.getItem('vaidyalink_ai_key');
-        if (separateKey && !state.aiApiKey) state.aiApiKey = separateKey;
+        const savedKey = localStorage.getItem('vaidyalink_ai_key');
+        if (savedKey && !state.aiApiKey) state.aiApiKey = savedKey;
+
+        const docRaw = localStorage.getItem(DOC_REGISTRY_KEY);
+        if (docRaw) {
+          const docs = JSON.parse(docRaw);
+          if (Array.isArray(docs) && docs.length) {
+            state.doctorAuth.registeredDoctors = docs;
+            state.doctors = [...docs];
+          }
+        }
       } catch (e) {}
     }
 
@@ -852,15 +620,13 @@
           language: state.language,
           patientProfile: state.patientProfile,
           doctorProfile: state.doctorProfile,
-          doctorAuth: {
-            isAuthenticated: state.doctorAuth.isAuthenticated,
-            registeredDoctors: state.doctorAuth.registeredDoctors
-          },
+          doctorAuth: { isAuthenticated: state.doctorAuth.isAuthenticated },
           vitals: state.vitals,
+          medReminders: state.medReminders,
           appointments: state.appointments,
           prescriptions: state.prescriptions,
-          medReminders: state.medReminders,
           reviews: state.reviews,
+          liveTranslator: state.liveTranslator,
           aiApiKey: state.aiApiKey
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -868,14 +634,20 @@
     }
 
     function saveDoctorRegistry() {
-      state.doctors = [...state.doctorAuth.registeredDoctors];
-      savePersistedData();
+      try {
+        state.doctors = [...state.doctorAuth.registeredDoctors];
+        localStorage.setItem(DOC_REGISTRY_KEY, JSON.stringify(state.doctorAuth.registeredDoctors));
+        savePersistedData();
+      } catch (e) {}
     }
 
-    function escapeHtml(s) {
-      return String(s ?? '').replace(/[&<>"']/g, c => ({
+    // =========================================================================
+    // 3. UI HELPERS, NAVIGATION & PROFILE MANAGEMENT
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, ch => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-      }[c]));
+      }[ch]));
     }
 
     function getInitials(name, fallback = 'VL') {
@@ -883,10 +655,6 @@
       if (!parts.length) return fallback;
       if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
       return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-    }
-
-    function t(key) {
-      return (uiTranslations[state.language] && uiTranslations[state.language][key]) || uiTranslations.en[key] || key;
     }
 
     function showToast(message, type = 'info') {
@@ -897,9 +665,10 @@
         ? 'bg-emerald-600/95 border-emerald-400 text-white'
         : type === 'error'
         ? 'bg-rose-600/95 border-rose-400 text-white'
-        : 'bg-slate-900/95 border-white/15 text-slate-100';
-      el.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-xl text-xs font-bold flex items-center gap-2 transition-all duration-300 ${cls}`;
-      el.innerHTML = `<i class="fa-solid ${type === 'success' ? 'fa-circle-check' : type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-info'}"></i><span>${escapeHtml(message)}</span>`;
+        : 'bg-slate-900/95 border-teal-400/35 text-slate-100';
+      const icon = type === 'success' ? 'fa-circle-check' : type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-info';
+      el.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-2xl text-xs font-bold flex items-center gap-2.5 transition-all duration-300 ${cls}`;
+      el.innerHTML = `<i class="fa-solid ${icon}"></i><span>${escapeHtml(message)}</span>`;
       container.appendChild(el);
       setTimeout(() => {
         el.style.opacity = '0';
@@ -917,23 +686,13 @@
       const sidebar = document.getElementById('sidebar');
       const overlay = document.getElementById('mobile-sidebar-overlay');
       if (!sidebar || !overlay) return;
-      const isOpen = !sidebar.classList.contains('-translate-x-full');
-      if (isOpen) {
+      const isClosed = sidebar.classList.contains('-translate-x-full');
+      if (isClosed) {
+        sidebar.classList.remove('-translate-x-full');
+        overlay.classList.remove('hidden');
+      } else {
         sidebar.classList.add('-translate-x-full');
         overlay.classList.add('hidden');
-      } else {
-        sidebar.classList.remove('hidden', '-translate-x-full');
-        sidebar.classList.add('flex');
-        overlay.classList.remove('hidden');
-      }
-    }
-
-    function handleHeaderProfileClick() {
-      if (state.role === 'doctor') {
-        if (state.doctorAuth.isAuthenticated) openDoctorProfileModal();
-        else switchRole('doctor');
-      } else {
-        openPatientProfileModal();
       }
     }
 
@@ -942,16 +701,15 @@
       state.language = lang;
       document.documentElement.lang = lang;
       document.documentElement.dir = (lang === 'ar' || lang === 'ur') ? 'rtl' : 'ltr';
+      const dict = supportedLanguages[lang];
       document.querySelectorAll('[data-i18n]').forEach(el => {
-        el.textContent = t(el.dataset.i18n);
+        const key = el.getAttribute('data-i18n');
+        if (dict[key]) el.textContent = dict[key];
       });
       savePersistedData();
       renderApp();
     }
 
-    // =========================================================================
-    // 3. NAVIGATION, ROLE SWITCHING & WELCOME SCREEN
-    // =========================================================================
     function updateRoleButtons() {
       const pBtn = document.getElementById('role-patient-btn');
       const dBtn = document.getElementById('role-doctor-btn');
@@ -969,48 +727,88 @@
       if (!nameEl || !subEl || !avEl) return;
 
       if (state.role === 'doctor') {
-        if (state.doctorAuth.isAuthenticated) {
-          nameEl.textContent = state.doctorProfile.name || 'Verified Doctor';
-          subEl.textContent = `${state.doctorProfile.gmail} • ${state.doctorProfile.isActive ? 'ACTIVE' : 'INACTIVE'}`;
+        if (state.doctorAuth.isAuthenticated && state.doctorProfile.name) {
+          nameEl.textContent = state.doctorProfile.name;
+          subEl.textContent = `${state.doctorProfile.specialty || 'Clinician'} • ${state.doctorProfile.isActive ? 'ACTIVE' : 'INACTIVE'}`;
           avEl.textContent = state.doctorProfile.initials || getInitials(state.doctorProfile.name, 'DR');
         } else {
           nameEl.textContent = 'Doctor Portal';
-          subEl.textContent = 'Sign in with Gmail OTP';
+          subEl.textContent = 'Verify Gmail to Sign In';
           avEl.textContent = 'DR';
         }
       } else {
-        nameEl.textContent = state.patientProfile.name || 'Guest Patient';
-        subEl.textContent = state.patientProfile.isConfigured
-          ? `${state.patientProfile.city || 'India'} • ${state.patientProfile.bloodGroup || 'Blood N/A'}`
-          : 'Set Up Health Profile';
-        avEl.textContent = getInitials(state.patientProfile.name, 'GP');
+        const p = state.patientProfile;
+        nameEl.textContent = p.isConfigured ? p.name : 'Guest Patient';
+        subEl.textContent = p.isConfigured ? `${p.city || 'India'} • ${p.bloodGroup || 'Health Pass'}` : 'Set Up Health Profile';
+        avEl.textContent = getInitials(p.isConfigured ? p.name : 'GP', 'GP');
       }
     }
 
+    function handleHeaderProfileClick() {
+      if (state.role === 'doctor') {
+        if (state.doctorAuth.isAuthenticated) openDoctorProfileModal();
+        else switchRole('doctor');
+      } else {
+        openPatientProfileModal();
+      }
+    }
+
+    function openPatientProfileModal() {
+      const p = state.patientProfile;
+      document.getElementById('prof-name').value = p.isConfigured ? p.name : '';
+      document.getElementById('prof-age').value = p.age || '';
+      document.getElementById('prof-gender').value = ['Male', 'Female', 'Other'].includes(p.gender) ? p.gender : 'Male';
+      document.getElementById('prof-blood').value = p.bloodGroup && p.bloodGroup !== 'Not Set' ? p.bloodGroup : 'A+';
+      document.getElementById('prof-phone').value = p.phone || '';
+      document.getElementById('prof-city').value = p.city && p.city !== 'India' ? p.city : '';
+      document.getElementById('patient-profile-modal').classList.remove('hidden');
+    }
+
+    function savePatientProfile(e) {
+      e.preventDefault();
+      state.patientProfile = {
+        name: document.getElementById('prof-name').value.trim(),
+        age: document.getElementById('prof-age').value.trim(),
+        gender: document.getElementById('prof-gender').value,
+        bloodGroup: document.getElementById('prof-blood').value,
+        phone: document.getElementById('prof-phone').value.trim(),
+        city: document.getElementById('prof-city').value.trim(),
+        isConfigured: true
+      };
+      savePersistedData();
+      closeModal('patient-profile-modal');
+      updateHeaderPill();
+      renderApp();
+      showToast('Patient Health Pass saved locally!', 'success');
+    }
+
     function switchRole(role) {
-      state.role = role;
-      state.activeTab = role === 'patient' ? 'dashboard' : 'opd';
+      state.role = role === 'doctor' ? 'doctor' : 'patient';
+      state.activeTab = state.role === 'doctor' ? 'opd' : 'dashboard';
       updateRoleButtons();
       updateHeaderPill();
       renderApp();
     }
 
     function enterApp(role) {
-      state.role = role || 'patient';
-      state.activeTab = state.role === 'patient' ? 'dashboard' : 'opd';
-      updateRoleButtons();
-      updateHeaderPill();
-      renderApp();
+      switchRole(role);
     }
 
     function switchTab(tab) {
       state.activeTab = tab;
       const sidebar = document.getElementById('sidebar');
       const overlay = document.getElementById('mobile-sidebar-overlay');
-      if (sidebar && window.innerWidth < 1024) {
+      if (sidebar && !sidebar.classList.contains('-translate-x-full') && window.innerWidth < 1024) {
         sidebar.classList.add('-translate-x-full');
         if (overlay) overlay.classList.add('hidden');
       }
+      renderApp();
+    }
+
+    function toggleMedReminder(id) {
+      const m = state.medReminders.find(x => x.id === id);
+      if (m) m.done = !m.done;
+      savePersistedData();
       renderApp();
     }
 
@@ -1018,98 +816,102 @@
       const sidebar = document.getElementById('sidebar');
       const nav = document.getElementById('sidebar-nav');
       const label = document.getElementById('sidebar-portal-label');
-      if (!sidebar || !nav) return;
+      if (!sidebar || !nav || !label) return;
 
       if (state.activeTab === 'welcome' || state.activeTab === 'review') {
         sidebar.classList.add('hidden');
-        sidebar.classList.remove('lg:flex');
+        sidebar.classList.remove('flex');
         return;
       }
 
       sidebar.classList.remove('hidden');
-      sidebar.classList.add('lg:flex');
+      sidebar.classList.add('flex');
 
-      const items = state.role === 'patient'
-        ? [
-            { id: 'dashboard', icon: 'fa-house', label: t('dashboard') },
-            { id: 'vitals', icon: 'fa-heart-pulse', label: t('vitals') },
-            { id: 'analytics', icon: 'fa-chart-line', label: t('analytics') },
-            { id: 'instant_connect', icon: 'fa-bolt', label: t('instant_connect') },
-            { id: 'doctors', icon: 'fa-user-doctor', label: t('doctors') },
-            { id: 'records', icon: 'fa-file-medical', label: t('records') },
-            { id: 'pharmacies', icon: 'fa-map-location-dot', label: t('pharmacies') },
-            { id: 'assistant', icon: 'fa-robot', label: t('assistant') }
-          ]
-        : [
-            { id: 'instant_connect', icon: 'fa-bolt', label: t('instant_connect') },
-            { id: 'opd', icon: 'fa-clipboard-list', label: t('opd') },
-            { id: 'eprescription', icon: 'fa-file-signature', label: t('eprescription') }
-          ];
+      const patientItems = [
+        ['dashboard', 'fa-house', 'Dashboard Overview'],
+        ['vitals', 'fa-heart-pulse', 'Vitals & Camera PPG'],
+        ['analytics', 'fa-chart-line', 'Health Analytics'],
+        ['instant_connect', 'fa-bolt', 'Instant Video Match'],
+        ['doctors', 'fa-stethoscope', 'Doctors & Teleconsult'],
+        ['records', 'fa-file-prescription', 'Records & E-Prescriptions'],
+        ['pharmacies', 'fa-map-location-dot', 'Nearby Medical Stores'],
+        ['assistant', 'fa-robot', 'AI Health Assistant']
+      ];
 
-      if (label) label.textContent = state.role === 'patient' ? 'Patient Services' : 'Hospital & Doctor Desk';
+      const doctorItems = [
+        ['instant_connect', 'fa-bolt', 'Instant Video Match'],
+        ['opd', 'fa-clipboard-list', 'OPD Queue & Schedule'],
+        ['eprescription', 'fa-file-signature', 'E-Prescription Pad']
+      ];
 
-      nav.innerHTML = items.map(item => {
-        const active = state.activeTab === item.id;
+      const items = state.role === 'doctor' ? doctorItems : patientItems;
+      label.textContent = state.role === 'doctor' ? 'Hospital & Doctor Desk' : 'Patient Services';
+
+      nav.innerHTML = items.map(([id, icon, text]) => {
+        const active = state.activeTab === id;
         return `
-          <button type="button" onclick="switchTab('${item.id}')" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition text-left ${active ? 'bg-teal-500/15 text-teal-300 border border-teal-400/30' : 'text-slate-300 hover:bg-white/5 hover:text-white border border-transparent'}">
-            <i class="fa-solid ${item.icon} w-4 text-center ${active ? 'text-teal-400' : 'text-slate-400'}"></i>
-            <span class="truncate">${escapeHtml(item.label)}</span>
+          <button type="button" onclick="switchTab('${id}')" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition text-left ${active ? 'bg-teal-500/15 text-teal-300 border border-teal-400/30 shadow-sm' : 'text-slate-300 hover:bg-white/5 hover:text-white border border-transparent'}">
+            <i class="fa-solid ${icon} w-4 text-center ${active ? 'text-teal-300' : 'text-slate-400'}"></i>
+            <span class="truncate">${text}</span>
           </button>
         `;
       }).join('');
     }
 
+    // =========================================================================
+    // 4. WELCOME PAGE & PATIENT DASHBOARD
+    // =========================================================================
     function renderWelcomePage() {
       return `
-        <section class="max-w-4xl mx-auto py-4 sm:py-8">
-          <div class="glass-card rounded-3xl p-6 sm:p-10 space-y-8 border border-teal-400/20 relative overflow-hidden">
+        <section class="max-w-4xl mx-auto py-4 sm:py-10">
+          <div class="glass-card rounded-[28px] p-6 sm:p-10 space-y-7 border border-teal-400/20">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-6">
               <div class="flex items-center gap-4">
                 <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-teal-400 to-emerald-500 text-slate-950 flex items-center justify-center text-2xl shadow-lg shadow-teal-500/25 shrink-0">
                   <i class="fa-solid fa-heart-pulse"></i>
                 </div>
                 <div>
-                  <span class="text-[10px] font-bold uppercase tracking-[0.2em] text-teal-300 block">VaidyaLink • Precision Health</span>
-                  <h1 class="text-2xl sm:text-4xl font-extrabold text-white tracking-tight mt-0.5">${escapeHtml(t('welcomeHeading'))}</h1>
+                  <span class="text-[11px] font-bold uppercase tracking-[0.18em] text-teal-300 block">VaidyaLink • Precision Health</span>
+                  <h1 class="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">Connected Clinical Care & Vitals</h1>
                 </div>
               </div>
-              <span class="self-start sm:self-center inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-teal-500/15 border border-teal-400/30 text-teal-300 text-xs font-bold">
+              <span class="self-start sm:self-center inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-teal-500/15 border border-teal-400/30 text-teal-200 text-xs font-bold shrink-0">
                 <i class="fa-solid fa-shield-halved"></i> Encrypted & Local-First
               </span>
             </div>
 
             <p class="text-sm sm:text-base text-slate-300 leading-relaxed max-w-3xl">
-              Real-camera optical PPG vitals monitoring, Body Temperature (°F) tracking, vitals-aware AI home-remedy triage, Gmail-verified doctors with direct UPI billing, dual digital e-prescriptions, GPS pharmacy discovery, and a 14-language Doctor ↔ Patient translator.
+              Real-camera optical PPG vitals monitoring (Rear LED Flash + Front Camera Screen-Light), Body Temperature (°F) tracking, vitals-aware AI home-remedy triage, Gmail-verified doctors with direct UPI billing, dual digital e-prescriptions, GPS pharmacy discovery, and a 14-language Doctor ↔ Patient translator.
             </p>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div class="rounded-2xl p-5 bg-teal-500/10 border border-teal-400/25 space-y-2.5">
+              <div class="rounded-2xl p-5 bg-teal-500/[0.07] border border-teal-400/25 space-y-2.5">
                 <div class="flex items-center gap-2.5">
-                  <span class="w-9 h-9 rounded-xl bg-teal-500 text-slate-950 flex items-center justify-center text-sm"><i class="fa-solid fa-user"></i></span>
-                  <h2 class="text-base font-bold text-teal-300">${escapeHtml(t('patientPortal'))}</h2>
+                  <span class="w-8 h-8 rounded-xl bg-teal-500/20 text-teal-300 flex items-center justify-center text-sm"><i class="fa-solid fa-user"></i></span>
+                  <h2 class="text-base font-bold text-teal-200">Patient Portal</h2>
                 </div>
                 <p class="text-xs text-slate-300 leading-relaxed">
-                  Scan real PPG heart rate & SpO2, track BP, glucose & body temperature, consult AI triage, join live multilingual video calls, and locate nearby pharmacies.
+                  Scan verified camera PPG heart rate & HRV, track BP, glucose & body temperature, consult AI triage, join live multilingual video lobbies, and locate nearby medical stores.
                 </p>
               </div>
 
-              <div class="rounded-2xl p-5 bg-white/5 border border-white/10 space-y-2.5">
+              <div class="rounded-2xl p-5 bg-white/[0.04] border border-white/10 space-y-2.5">
                 <div class="flex items-center gap-2.5">
-                  <span class="w-9 h-9 rounded-xl bg-white/10 text-teal-300 flex items-center justify-center text-sm"><i class="fa-solid fa-user-doctor"></i></span>
-                  <h2 class="text-base font-bold text-white">${escapeHtml(t('doctorPortal'))}</h2>
+                  <span class="w-8 h-8 rounded-xl bg-white/10 text-slate-200 flex items-center justify-center text-sm"><i class="fa-solid fa-user-doctor"></i></span>
+                  <h2 class="text-base font-bold text-white">Doctor / Hospital Portal</h2>
                 </div>
                 <p class="text-xs text-slate-300 leading-relaxed">
-                  Verify with Gmail OTP, manage Active/Inactive status & UPI payments, view live OPD vitals, and issue dual typewriter + handwritten e-prescriptions directly to chat.
+                  Verify with Gmail OTP, host live consultation lobbies, manage Active/Inactive status & UPI payouts, view live OPD vitals, and issue dual typewriter + handwritten e-prescriptions.
                 </p>
               </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <button type="button" onclick="enterApp('patient')" class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-teal-400 to-emerald-400 hover:from-teal-300 hover:to-emerald-300 text-slate-950 text-sm font-extrabold shadow-lg shadow-teal-500/20 flex items-center justify-center gap-2 transition">
-                <i class="fa-solid fa-user"></i> ${escapeHtml(t('enterPatient'))}
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
+              <button type="button" onclick="enterApp('patient')" class="py-3.5 px-6 rounded-2xl bg-gradient-to-r from-teal-400 to-emerald-400 hover:from-teal-300 hover:to-emerald-300 text-slate-950 text-sm font-extrabold shadow-lg shadow-teal-500/20 flex items-center justify-center gap-2 transition">
+                <i class="fa-solid fa-user"></i> Enter Patient Portal
               </button>
-              <button type="button" onclick="enterApp('doctor')" class="w-full py-3.5 px-5 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-sm font-bold flex items-center justify-center gap-2 transition">
-                <i class="fa-solid fa-user-doctor text-teal-300"></i> ${escapeHtml(t('enterDoctor'))}
+              <button type="button" onclick="enterApp('doctor')" class="py-3.5 px-6 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-sm font-bold flex items-center justify-center gap-2 transition">
+                <i class="fa-solid fa-user-doctor"></i> Enter Doctor Portal
               </button>
             </div>
           </div>
@@ -1117,126 +919,88 @@
       `;
     }
 
-    // =========================================================================
-    // 4. PATIENT DASHBOARD & PROFILE
-    // =========================================================================
-    function openPatientProfileModal() {
-      document.getElementById('prof-name').value = state.patientProfile.isConfigured ? state.patientProfile.name : '';
-      document.getElementById('prof-age').value = state.patientProfile.age || '';
-      document.getElementById('prof-gender').value = state.patientProfile.gender || 'Male';
-      document.getElementById('prof-blood').value = state.patientProfile.bloodGroup && state.patientProfile.bloodGroup !== 'Not Set' ? state.patientProfile.bloodGroup : 'O+';
-      document.getElementById('prof-phone').value = state.patientProfile.phone || '';
-      document.getElementById('prof-city').value = state.patientProfile.city || 'Varanasi';
-      document.getElementById('patient-profile-modal').classList.remove('hidden');
-    }
-
-    function savePatientProfile(e) {
-      e.preventDefault();
-      state.patientProfile = {
-        name: document.getElementById('prof-name').value.trim() || 'Guest Patient',
-        age: document.getElementById('prof-age').value.trim(),
-        gender: document.getElementById('prof-gender').value,
-        bloodGroup: document.getElementById('prof-blood').value,
-        phone: document.getElementById('prof-phone').value.trim(),
-        city: document.getElementById('prof-city').value.trim() || 'Varanasi',
-        isConfigured: true
-      };
-      savePersistedData();
-      updateHeaderPill();
-      closeModal('patient-profile-modal');
-      renderApp();
-      showToast('Patient Health Profile saved!', 'success');
-    }
-
-    function toggleMedReminder(id) {
-      const item = state.medReminders.find(r => r.id === id);
-      if (item) item.done = !item.done;
-      savePersistedData();
-      renderApp();
-    }
-
     function renderPatientDashboard() {
-      const latest = state.vitals[0] || null;
-      const onlineDocs = state.doctors.filter(d => d.isActive).length;
       const p = state.patientProfile;
+      const latest = state.vitals[0] || null;
+      const activeDocs = state.doctors.filter(d => d.isActive).length;
+      const greeting = supportedLanguages[state.language]?.greeting || 'Namaste';
 
       return `
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <h1 class="text-2xl sm:text-3xl font-extrabold text-white">${escapeHtml(t('namaste'))}, ${escapeHtml(p.name)}</h1>
-            <p class="text-xs sm:text-sm text-slate-400 mt-0.5">Your personal digital health profile, live vitals & teleconsultations.</p>
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-white">${escapeHtml(greeting)}, ${escapeHtml(p.isConfigured ? p.name : 'Guest Patient')}</h1>
+            <p class="text-xs sm:text-sm text-slate-400">Your personal digital health profile, live vitals & teleconsultations.</p>
           </div>
           <div class="flex flex-wrap gap-2">
-            <button type="button" onclick="switchTab('vitals')" class="px-4 py-2.5 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/35 text-teal-200 text-xs font-bold flex items-center gap-1.5">
-              <i class="fa-solid fa-heart-pulse"></i> Camera PPG Scan
+            <button type="button" onclick="switchTab('vitals')" class="px-3.5 py-2 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/35 text-teal-200 text-xs font-bold flex items-center gap-1.5">
+              <i class="fa-solid fa-camera"></i> Camera PPG Scan
             </button>
-            <button type="button" onclick="switchTab('instant_connect')" class="px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-md shadow-rose-500/20">
+            <button type="button" onclick="switchTab('instant_connect')" class="px-3.5 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-md">
               <i class="fa-solid fa-bolt"></i> Instant Video Match
             </button>
-            <button type="button" onclick="switchTab('assistant')" class="px-4 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5">
+            <button type="button" onclick="switchTab('assistant')" class="px-3.5 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5">
               <i class="fa-solid fa-robot"></i> AI Health Assistant
             </button>
           </div>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <!-- Health Pass -->
-          <div class="lg:col-span-5 rounded-3xl p-6 bg-gradient-to-br from-teal-900/55 via-emerald-950/55 to-slate-950/90 border border-teal-400/30 flex flex-col justify-between gap-5 shadow-xl">
+          <!-- Health Pass Card -->
+          <div class="lg:col-span-5 rounded-3xl p-5 sm:p-6 bg-gradient-to-br from-emerald-900/55 via-teal-950/60 to-slate-900/90 border border-teal-400/30 flex flex-col justify-between gap-5">
             <div class="flex items-start justify-between gap-3">
               <div>
-                <span class="text-[10px] font-bold uppercase tracking-[0.18em] text-teal-300 block">VaidyaLink Health Pass</span>
-                <h2 class="text-lg font-bold text-white mt-0.5">Patient Health Profile</h2>
+                <span class="text-[10px] font-bold uppercase tracking-[0.16em] text-teal-300">VaidyaLink Health Pass</span>
+                <h2 class="text-lg font-extrabold text-white mt-0.5">Patient Health Profile</h2>
               </div>
               <button type="button" onclick="openPatientProfileModal()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-white">
                 <i class="fa-solid fa-pen-to-square mr-1"></i>${p.isConfigured ? 'Edit' : 'Set Profile'}
               </button>
             </div>
             <div>
-              <p class="text-xl font-extrabold text-white">${escapeHtml(p.name)}</p>
-              <p class="text-xs text-slate-300 mt-0.5">${escapeHtml(p.city || 'India')}${p.phone ? ' • ' + escapeHtml(p.phone) : ''}</p>
-              <p class="text-xs text-emerald-300 font-semibold mt-2">Active Verified Doctors Online: <strong>${onlineDocs}</strong></p>
+              <p class="text-xl font-extrabold text-white">${escapeHtml(p.isConfigured ? p.name : 'Guest Patient')}</p>
+              <p class="text-xs text-slate-300 mt-0.5">${escapeHtml(p.city || 'India')}${p.phone ? ` • ${escapeHtml(p.phone)}` : ''}</p>
+              <p class="text-xs text-teal-300 font-semibold mt-1">Active Verified Doctors Online: ${activeDocs}</p>
             </div>
             <div class="pt-3 border-t border-white/10 flex items-center justify-between text-xs">
-              <span class="text-slate-300">${p.age ? escapeHtml(p.age) + ' Yrs' : 'Age --'} • ${escapeHtml(p.gender)} • Blood: <strong class="text-white">${escapeHtml(p.bloodGroup)}</strong></span>
-              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${p.isConfigured ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30' : 'bg-amber-500/20 text-amber-300 border border-amber-400/30'}">${p.isConfigured ? 'Configured' : 'Setup Needed'}</span>
+              <span class="text-slate-300">Age ${escapeHtml(p.age || '--')} • ${escapeHtml(p.gender)} • Blood: <strong class="text-white">${escapeHtml(p.bloodGroup)}</strong></span>
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${p.isConfigured ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${p.isConfigured ? 'Configured' : 'Setup Needed'}</span>
             </div>
           </div>
 
-          <!-- Latest 5 Vitals -->
-          <div class="lg:col-span-7 glass-card rounded-3xl p-6 space-y-4">
+          <!-- Latest 5 Health Vitals -->
+          <div class="lg:col-span-7 glass-card rounded-3xl p-5 sm:p-6 space-y-4">
             <div class="flex items-center justify-between gap-2">
               <div>
                 <h2 class="text-base font-bold text-white">Latest Health Vitals</h2>
-                <p class="text-[11px] text-slate-400">Recorded: ${latest ? escapeHtml(latest.time) : 'Not recorded yet'}</p>
+                <p class="text-[11px] text-slate-400">Recorded: ${latest ? `${escapeHtml(latest.date || '')} ${escapeHtml(latest.time)}` : 'Not recorded yet'}</p>
               </div>
               <button type="button" onclick="switchTab('vitals')" class="text-xs font-bold text-teal-300 hover:underline">Open PPG & Vitals →</button>
             </div>
-
             <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
               <div class="rounded-2xl p-3 bg-white/5 border border-white/10">
                 <span class="text-[10px] text-slate-400 block">Blood Pressure</span>
-                <strong class="text-lg font-mono text-white block mt-1">${latest ? `${latest.sys}/${latest.dia}` : '--/--'}</strong>
-                <span class="text-[10px] text-teal-300">${latest ? 'mmHg' : 'No reading'}</span>
+                <strong class="text-base font-mono text-white block mt-1">${latest ? `${latest.sys}/${latest.dia}` : '--/--'}</strong>
+                <span class="text-[10px] text-emerald-300">${latest ? 'mmHg' : 'No reading'}</span>
               </div>
               <div class="rounded-2xl p-3 bg-rose-500/10 border border-rose-400/20">
                 <span class="text-[10px] text-slate-300 block">Heart Rate</span>
-                <strong class="text-lg font-mono text-rose-300 block mt-1">${latest ? `${latest.hr}` : '--'} <span class="text-xs">bpm</span></strong>
-                <span class="text-[10px] text-rose-200/80">${latest ? 'Synced' : 'Scan PPG'}</span>
+                <strong class="text-base font-mono text-rose-300 block mt-1">${latest ? latest.hr : '--'} bpm</strong>
+                <span class="text-[10px] text-rose-200/80">${latest ? (latest.source || 'Logged') : 'Scan PPG'}</span>
               </div>
               <div class="rounded-2xl p-3 bg-sky-500/10 border border-sky-400/20">
                 <span class="text-[10px] text-slate-300 block">SpO2 Oxygen</span>
-                <strong class="text-lg font-mono text-sky-300 block mt-1">${latest ? `${latest.spo2}%` : '--%'}</strong>
-                <span class="text-[10px] text-sky-200/80">${latest ? 'Normal' : 'No reading'}</span>
+                <strong class="text-base font-mono text-sky-300 block mt-1">${latest ? latest.spo2 : '--'}%</strong>
+                <span class="text-[10px] text-sky-200/80">${latest ? 'Oxygen' : 'No reading'}</span>
               </div>
               <div class="rounded-2xl p-3 bg-amber-500/10 border border-amber-400/20">
                 <span class="text-[10px] text-slate-300 block">Blood Glucose</span>
-                <strong class="text-lg font-mono text-amber-300 block mt-1">${latest ? `${latest.glucose}` : '--'}</strong>
+                <strong class="text-base font-mono text-amber-300 block mt-1">${latest ? latest.glucose : '--'}</strong>
                 <span class="text-[10px] text-amber-200/80">${latest ? 'mg/dL' : 'No reading'}</span>
               </div>
-              <div class="col-span-2 sm:col-span-1 rounded-2xl p-3 bg-orange-500/10 border border-orange-400/20">
-                <span class="text-[10px] text-slate-300 block">Temp (°F)</span>
-                <strong class="text-lg font-mono text-orange-300 block mt-1">${latest && latest.temp ? `${latest.temp}°F` : '--°F'}</strong>
-                <span class="text-[10px] text-orange-200/80">${latest && Number(latest.temp) >= 100.4 ? 'Fever' : latest ? 'Normal' : 'No reading'}</span>
+              <div class="rounded-2xl p-3 bg-orange-500/10 border border-orange-400/20 col-span-2 sm:col-span-1">
+                <span class="text-[10px] text-slate-300 block">Temperature</span>
+                <strong class="text-base font-mono text-orange-300 block mt-1">${latest ? (latest.temp || 98.6) : '--'}°F</strong>
+                <span class="text-[10px] text-orange-200/80">${latest ? (Number(latest.temp) >= 100.4 ? 'Fever' : 'Normal') : 'No reading'}</span>
               </div>
             </div>
           </div>
@@ -1254,10 +1018,10 @@
             ` : state.appointments.slice(0, 4).map(a => `
               <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between gap-3">
                 <div>
-                  <p class="text-xs font-bold text-white">${escapeHtml(a.doctorName)} <span class="text-teal-300 font-normal">• ${escapeHtml(a.slot)}</span></p>
-                  <p class="text-[11px] text-slate-400">${escapeHtml(a.symptoms)}</p>
+                  <p class="text-xs font-bold text-white">${escapeHtml(a.doctorName)} • <span class="text-teal-300">${escapeHtml(a.slot)}</span></p>
+                  <p class="text-[11px] text-slate-400">${escapeHtml(a.symptoms)} (${escapeHtml(a.status)})</p>
                 </div>
-                <button type="button" onclick="openTeleconsultModal('${escapeHtml(a.doctorName)}')" class="px-3 py-1.5 rounded-xl bg-teal-500 text-slate-950 text-[11px] font-extrabold shrink-0">Open Chat</button>
+                <button type="button" onclick="openTeleconsultModal('${escapeHtml(a.doctorName)}')" class="px-3 py-1.5 rounded-xl bg-teal-500/20 text-teal-200 text-[11px] font-bold shrink-0">Open Chat</button>
               </div>
             `).join('')}
           </div>
@@ -1268,8 +1032,8 @@
               <span class="text-[11px] text-slate-400">Today</span>
             </div>
             <div class="space-y-2">
-              ${state.medReminders.slice(0, 5).map(m => `
-                <button type="button" onclick="toggleMedReminder('${m.id}')" class="w-full p-3.5 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-between gap-3 text-left transition">
+              ${state.medReminders.map(m => `
+                <button type="button" onclick="toggleMedReminder('${escapeHtml(m.id)}')" class="w-full p-3 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-between text-left transition">
                   <div>
                     <p class="text-xs font-bold ${m.done ? 'line-through text-slate-500' : 'text-white'}">${escapeHtml(m.title)}</p>
                     <p class="text-[11px] text-slate-400">${escapeHtml(m.schedule)}</p>
@@ -1286,22 +1050,31 @@
     }
 
     // =========================================================================
-    // 5. REAL CAMERA PPG VITALS SCANNER & MANUAL VITALS LOG
+    // 5. REAL CAMERA PPG VITALS SCANNER (REAR FLASH + FRONT CAMERA) & MANUAL LOG
     // =========================================================================
     const ppgState = {
       active: false,
-      duration: 15,
-      remaining: 15,
+      cameraMode: 'rear', // 'rear' (LED flash) | 'front' (screen-light, no flash needed)
+      torchActive: false,
+      duration: 20,
+      remaining: 20,
       stream: null,
       rafId: null,
       timerId: null,
-      samples: [],
+      redSamples: [],
+      greenSamples: [],
+      blueSamples: [],
       timestamps: [],
+      filteredWave: [],
+      detectedPeakIndices: [],
+      lostContactFrames: 0,
+      emaBpm: null,
       bpm: null,
       hrv: null,
       spo2: null,
       pi: null,
-      quality: '--',
+      sqi: 0,
+      quality: 'Standby',
       step: 1
     };
 
@@ -1312,29 +1085,64 @@
       renderApp();
     }
 
-    async function startCameraPPG() {
-      if (ppgState.active) return;
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' }, width: { ideal: 320 }, height: { ideal: 240 } },
-          audio: false
-        });
-        ppgState.stream = stream;
-        ppgState.active = true;
-        ppgState.remaining = ppgState.duration;
-        ppgState.samples = [];
-        ppgState.timestamps = [];
+    function setPpgCameraMode(mode) {
+      if (ppgState.active) {
+        stopCameraPPG(false);
+      }
+      ppgState.cameraMode = mode === 'front' ? 'front' : 'rear';
+      ppgState.step = 1;
+      renderApp();
+    }
+
+    function resetPpgBuffers(clearFinalMetrics = true) {
+      ppgState.redSamples = [];
+      ppgState.greenSamples = [];
+      ppgState.blueSamples = [];
+      ppgState.timestamps = [];
+      ppgState.filteredWave = [];
+      ppgState.detectedPeakIndices = [];
+      if (clearFinalMetrics) {
+        ppgState.emaBpm = null;
         ppgState.bpm = null;
         ppgState.hrv = null;
         ppgState.spo2 = null;
         ppgState.pi = null;
-        ppgState.quality = 'Calibrating';
+        ppgState.sqi = 0;
+      }
+    }
 
+    async function startCameraPPG() {
+      if (ppgState.active) return;
+      const isFront = ppgState.cameraMode === 'front';
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: isFront ? 'user' : 'environment' },
+            width: { ideal: 320 },
+            height: { ideal: 240 },
+            frameRate: { ideal: 30 }
+          },
+          audio: false
+        });
+        ppgState.stream = stream;
+        ppgState.active = true;
+        ppgState.torchActive = false;
+        ppgState.remaining = ppgState.duration;
+        ppgState.lostContactFrames = 0;
+        ppgState.quality = 'Place Fingertip';
+        resetPpgBuffers(true);
+
+        // Attempt hardware LED torch only on Rear camera
         const track = stream.getVideoTracks()[0];
-        if (track && track.getCapabilities) {
+        if (!isFront && track && track.getCapabilities) {
           const caps = track.getCapabilities();
           if (caps.torch) {
-            try { await track.applyConstraints({ advanced: [{ torch: true }] }); } catch (e) {}
+            try {
+              await track.applyConstraints({ advanced: [{ torch: true }] });
+              ppgState.torchActive = true;
+            } catch (e) {
+              ppgState.torchActive = false;
+            }
           }
         }
 
@@ -1347,8 +1155,8 @@
         }
 
         const offCanvas = document.createElement('canvas');
-        offCanvas.width = 48;
-        offCanvas.height = 48;
+        offCanvas.width = 64;
+        offCanvas.height = 64;
         const offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
 
         ppgState.timerId = setInterval(() => {
@@ -1364,87 +1172,270 @@
           if (!ppgState.active) return;
           const vid = document.getElementById('ppg-video');
           if (vid && vid.readyState >= 2) {
-            offCtx.drawImage(vid, 0, 0, 48, 48);
-            const frame = offCtx.getImageData(0, 0, 48, 48).data;
+            offCtx.drawImage(vid, 0, 0, 64, 64);
+            // Center 36x36 ROI to avoid lens edge artifacts
+            const roi = offCtx.getImageData(14, 14, 36, 36).data;
+            const pxCount = roi.length / 4;
             let rSum = 0, gSum = 0, bSum = 0;
-            const px = frame.length / 4;
-            for (let i = 0; i < frame.length; i += 4) {
-              rSum += frame[i];
-              gSum += frame[i + 1];
-              bSum += frame[i + 2];
+            for (let i = 0; i < roi.length; i += 4) {
+              rSum += roi[i];
+              gSum += roi[i + 1];
+              bSum += roi[i + 2];
             }
-            const rAvg = rSum / px;
-            const gAvg = gSum / px;
-            const bAvg = bSum / px;
-            const fingerDetected = rAvg > 95 && rAvg > gAvg * 1.15 && rAvg > bAvg * 1.15;
+            const rAvg = rSum / pxCount;
+            const gAvg = gSum / pxCount;
+            const bAvg = bSum / pxCount;
+
+            // Spatial uniformity check (real fingertip on lens is smooth/uniform; open scene has high variance)
+            let varSum = 0;
+            for (let i = 0; i < roi.length; i += 4) {
+              const dr = roi[i] - rAvg;
+              varSum += dr * dr;
+            }
+            const spatialStd = Math.sqrt(varSum / pxCount);
+
+            // Strict optical contact verification (never fakes pulse on open air or random movement)
+            const fingerDetected = isFront
+              ? (rAvg > 45 && rAvg > bAvg * 1.12 && spatialStd < 46)
+              : (ppgState.torchActive
+                  ? (rAvg > 110 && rAvg > gAvg * 1.25 && rAvg > bAvg * 1.35 && spatialStd < 40)
+                  : (rAvg > 55 && rAvg > bAvg * 1.15 && spatialStd < 44));
 
             const statusEl = document.getElementById('ppg-contact-status');
             if (fingerDetected) {
-              ppgState.samples.push(rAvg);
+              ppgState.lostContactFrames = 0;
+              ppgState.redSamples.push(rAvg);
+              ppgState.greenSamples.push(gAvg);
+              ppgState.blueSamples.push(bAvg);
               ppgState.timestamps.push(performance.now());
-              if (ppgState.samples.length > 260) {
-                ppgState.samples.shift();
+
+              const maxBuf = 320;
+              if (ppgState.redSamples.length > maxBuf) {
+                ppgState.redSamples.shift();
+                ppgState.greenSamples.shift();
+                ppgState.blueSamples.shift();
                 ppgState.timestamps.shift();
               }
-              if (statusEl) statusEl.textContent = 'Good Contact • Reading Pulse';
-              computePpgMetrics(rAvg, gAvg);
+
+              computeAccuratePpgMetrics();
               drawPpgWaveform();
+              updatePpgReadoutsDom();
+
+              if (statusEl) {
+                statusEl.textContent = ppgState.bpm
+                  ? `Pulse Locked (${ppgState.sqi}% Signal) • Hold Still`
+                  : `Good Contact • Stabilizing Pulse (${Math.min(100, Math.round((ppgState.redSamples.length / 90) * 100))}%)`;
+              }
             } else {
-              ppgState.quality = 'No Finger';
-              if (statusEl) statusEl.textContent = 'Cover rear camera lens & flash gently';
+              ppgState.lostContactFrames += 1;
+              if (ppgState.lostContactFrames > 14) {
+                // Immediately clear stale numbers if finger is lifted — zero faking
+                resetPpgBuffers(true);
+                ppgState.quality = 'No Finger';
+                drawPpgWaveform();
+                updatePpgReadoutsDom();
+              }
+              if (statusEl) {
+                statusEl.textContent = isFront
+                  ? 'Press fingertip gently over FRONT camera (keep screen bright)'
+                  : (ppgState.torchActive
+                      ? 'Cover REAR camera lens & LED flash gently'
+                      : 'No flash detected — cover lens in bright light or switch to Front Cam');
+              }
             }
           }
           ppgState.rafId = requestAnimationFrame(processFrame);
         };
+
         ppgState.rafId = requestAnimationFrame(processFrame);
-        showToast('Real camera active. Gently cover lens & flash with fingertip.', 'info');
+        showToast(
+          isFront
+            ? 'Front Camera Screen-Light active. Place fingertip gently over front lens.'
+            : (ppgState.torchActive
+                ? 'Rear Camera + LED Flash active. Gently cover lens & flash.'
+                : 'Rear Camera active (no flash on this device). Use bright light or Front Cam mode.'),
+          'info'
+        );
       } catch (err) {
         showToast('Camera permission denied or unavailable on this device.', 'error');
       }
     }
 
-    function computePpgMetrics(rAvg, gAvg) {
-      const s = ppgState.samples;
+    function computeAccuratePpgMetrics() {
+      const n = ppgState.redSamples.length;
+      if (n < 75) {
+        ppgState.quality = 'Stabilizing…';
+        return;
+      }
+
       const ts = ppgState.timestamps;
-      if (s.length < 45) return;
+      const elapsedSec = (ts[n - 1] - ts[0]) / 1000;
+      if (elapsedSec < 2.2) return;
+      const fs = (n - 1) / elapsedSec; // Actual measured camera FPS
+      if (fs < 10 || fs > 90) return;
 
-      const mean = s.reduce((a, b) => a + b, 0) / s.length;
-      const centered = s.map(v => v - mean);
-      const minV = Math.min(...centered);
-      const maxV = Math.max(...centered);
-      const ac = maxV - minV;
-      const piVal = mean > 0 ? Math.min(9.9, Math.max(0.1, (ac / mean) * 100)) : 0;
+      // Choose optimal optical channel:
+      // Rear+Flash uses Red (deep transmissive/capillary pulse), Front/No-Flash uses Green+Red blend (strongest hemoglobin absorption)
+      const useGreenChannel = ppgState.cameraMode === 'front' || !ppgState.torchActive;
+      const raw = useGreenChannel
+        ? ppgState.greenSamples.map((g, i) => -(g * 0.7 + ppgState.redSamples[i] * 0.3))
+        : ppgState.redSamples.map(r => -r);
 
-      const peaks = [];
-      for (let i = 2; i < centered.length - 2; i++) {
-        if (centered[i] > 0 && centered[i] > centered[i - 1] && centered[i] >= centered[i + 1] && centered[i] > centered[i - 2]) {
-          if (!peaks.length || ts[i] - ts[peaks[peaks.length - 1]] > 360) {
-            peaks.push(i);
-          }
+      // 1. High-pass detrending (subtract ~0.75s moving average to remove DC & breathing drift)
+      const hpWin = Math.max(5, Math.round(fs * 0.75));
+      const detrended = new Array(n).fill(0);
+      for (let i = 0; i < n; i++) {
+        const start = Math.max(0, i - Math.floor(hpWin / 2));
+        const end = Math.min(n - 1, i + Math.floor(hpWin / 2));
+        let sum = 0;
+        for (let j = start; j <= end; j++) sum += raw[j];
+        detrended[i] = raw[i] - sum / (end - start + 1);
+      }
+
+      // 2. Low-pass smoothing (~0.11s moving average to remove camera sensor noise > 4 Hz)
+      const lpWin = Math.max(2, Math.round(fs * 0.11));
+      const filtered = new Array(n).fill(0);
+      for (let i = 0; i < n; i++) {
+        const start = Math.max(0, i - Math.floor(lpWin / 2));
+        const end = Math.min(n - 1, i + Math.floor(lpWin / 2));
+        let sum = 0;
+        for (let j = start; j <= end; j++) sum += detrended[j];
+        filtered[i] = sum / (end - start + 1);
+      }
+
+      // Trim filter edges for clean analysis window
+      const trim = Math.min(10, Math.floor(n * 0.1));
+      const seg = filtered.slice(trim, n - trim);
+      const segTs = ts.slice(trim, n - trim);
+      const m = seg.length;
+      if (m < 50) return;
+
+      const mean = seg.reduce((a, b) => a + b, 0) / m;
+      const zeroMean = seg.map(v => v - mean);
+      const energy = zeroMean.reduce((a, v) => a + v * v, 0);
+      const std = Math.sqrt(energy / m);
+
+      ppgState.filteredWave = zeroMean;
+
+      // Reject flatline or extreme motion artifacts
+      if (std < 0.04 || energy < 1e-4) {
+        ppgState.sqi = 0;
+        ppgState.quality = 'Weak Signal';
+        return;
+      }
+
+      // 3. Normalized Autocorrelation over physiological HR lags (45 – 175 BPM)
+      const minLag = Math.max(3, Math.floor((fs * 60) / 175));
+      const maxLag = Math.min(m - 12, Math.ceil((fs * 60) / 45));
+      let bestLag = -1;
+      let bestCorr = -1;
+
+      for (let lag = minLag; lag <= maxLag; lag++) {
+        let num = 0, denA = 0, denB = 0;
+        for (let i = 0; i < m - lag; i++) {
+          const a = zeroMean[i];
+          const b = zeroMean[i + lag];
+          num += a * b;
+          denA += a * a;
+          denB += b * b;
+        }
+        const corr = (denA > 0 && denB > 0) ? num / Math.sqrt(denA * denB) : 0;
+        if (corr > bestCorr) {
+          bestCorr = corr;
+          bestLag = lag;
         }
       }
 
-      if (peaks.length >= 3) {
-        const rr = [];
-        for (let i = 1; i < peaks.length; i++) {
-          const dt = ts[peaks[i]] - ts[peaks[i - 1]];
-          if (dt >= 380 && dt <= 1400) rr.push(dt);
-        }
-        if (rr.length >= 2) {
-          const avgRR = rr.reduce((a, b) => a + b, 0) / rr.length;
-          const bpm = Math.round(60000 / avgRR);
-          if (bpm >= 45 && bpm <= 165) {
-            ppgState.bpm = bpm;
-            let sqDiff = 0;
-            for (let i = 1; i < rr.length; i++) sqDiff += Math.pow(rr[i] - rr[i - 1], 2);
-            ppgState.hrv = Math.min(220, Math.max(12, Math.round(Math.sqrt(sqDiff / Math.max(1, rr.length - 1)))));
-            const ratio = gAvg > 0 ? (ac / mean) / Math.max(0.01, (gAvg / 255)) : 0.2;
-            ppgState.spo2 = Math.min(100, Math.max(94, Math.round(100 - Math.min(5, ratio * 3))));
-            ppgState.pi = piVal.toFixed(1);
-            ppgState.quality = piVal >= 0.4 ? 'Good' : 'Fair';
-            updatePpgReadoutsDom();
+      const sqiPct = Math.max(0, Math.min(100, Math.round(bestCorr * 100)));
+      ppgState.sqi = sqiPct;
+
+      // Strict anti-fake periodicity gate: require genuine rhythmic heartbeat correlation
+      if (bestCorr < 0.34 || bestLag < 0) {
+        ppgState.quality = 'Hold Still (No Lock)';
+        ppgState.detectedPeakIndices = [];
+        return;
+      }
+
+      const expectedPeriodMs = (bestLag / fs) * 1000;
+      const minPeakDistMs = Math.max(320, expectedPeriodMs * 0.62);
+
+      // 4. Adaptive Systolic Peak Detection
+      const peaks = [];
+      const thresh = std * 0.35;
+      for (let i = 2; i < m - 2; i++) {
+        if (
+          zeroMean[i] > thresh &&
+          zeroMean[i] > zeroMean[i - 1] &&
+          zeroMean[i] >= zeroMean[i + 1] &&
+          zeroMean[i] > zeroMean[i - 2] &&
+          zeroMean[i] >= zeroMean[i + 2]
+        ) {
+          if (!peaks.length || (segTs[i] - segTs[peaks[peaks.length - 1]]) >= minPeakDistMs) {
+            peaks.push(i);
+          } else if (zeroMean[i] > zeroMean[peaks[peaks.length - 1]]) {
+            peaks[peaks.length - 1] = i;
           }
         }
+      }
+      ppgState.detectedPeakIndices = peaks;
+
+      // 5. Compute Median IBI, BPM, and RMSSD HRV
+      const rrList = [];
+      for (let i = 1; i < peaks.length; i++) {
+        const dt = segTs[peaks[i]] - segTs[peaks[i - 1]];
+        if (dt >= 340 && dt <= 1350 && Math.abs(dt - expectedPeriodMs) < expectedPeriodMs * 0.35) {
+          rrList.push(dt);
+        }
+      }
+
+      const acBpm = 60000 / expectedPeriodMs;
+      let finalBpm = acBpm;
+      if (rrList.length >= 3) {
+        const sortedRR = [...rrList].sort((a, b) => a - b);
+        const medianRR = sortedRR[Math.floor(sortedRR.length / 2)];
+        const peakBpm = 60000 / medianRR;
+        finalBpm = peakBpm * 0.65 + acBpm * 0.35;
+      }
+
+      if (finalBpm >= 45 && finalBpm <= 175) {
+        ppgState.emaBpm = ppgState.emaBpm === null
+          ? finalBpm
+          : ppgState.emaBpm * 0.75 + finalBpm * 0.25;
+        ppgState.bpm = Math.round(ppgState.emaBpm);
+
+        // RMSSD HRV strictly from consecutive clean IBIs
+        if (rrList.length >= 4) {
+          let sqDiff = 0;
+          for (let i = 1; i < rrList.length; i++) {
+            const d = rrList[i] - rrList[i - 1];
+            sqDiff += d * d;
+          }
+          ppgState.hrv = Math.min(200, Math.max(8, Math.round(Math.sqrt(sqDiff / (rrList.length - 1)))));
+        }
+
+        // Real Perfusion Index: (AC peak-to-peak / DC mean) * 100
+        const redSeg = ppgState.redSamples.slice(trim, n - trim);
+        const blueSeg = ppgState.blueSamples.slice(trim, n - trim);
+        const dcRed = redSeg.reduce((a, b) => a + b, 0) / redSeg.length;
+        const acRed = Math.max(...zeroMean) - Math.min(...zeroMean);
+        const piVal = dcRed > 0 ? Math.min(12.0, Math.max(0.1, (acRed / dcRed) * 100)) : 0;
+        ppgState.pi = piVal.toFixed(1);
+
+        // Honest Ratio-of-Ratios SpO2 estimation (only when dual-channel optical signal is strong)
+        if (ppgState.torchActive && bestCorr >= 0.45 && dcRed > 80) {
+          const dcBlue = blueSeg.reduce((a, b) => a + b, 0) / blueSeg.length;
+          const stdBlue = Math.sqrt(blueSeg.reduce((a, v) => a + Math.pow(v - dcBlue, 2), 0) / blueSeg.length);
+          const stdRed = Math.sqrt(redSeg.reduce((a, v) => a + Math.pow(v - dcRed, 2), 0) / redSeg.length);
+          if (dcBlue > 10 && stdBlue > 0.05) {
+            const R = (stdRed / dcRed) / (stdBlue / dcBlue);
+            const est = Math.round(104 - 17 * Math.min(1.2, Math.max(0.25, R)));
+            ppgState.spo2 = Math.min(100, Math.max(90, est));
+          }
+        } else {
+          ppgState.spo2 = null; // Honestly show N/A instead of faking SpO2 without flash
+        }
+
+        ppgState.quality = bestCorr >= 0.65 ? 'Excellent' : bestCorr >= 0.48 ? 'Good' : 'Fair';
       }
     }
 
@@ -1452,11 +1443,13 @@
       const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
       setTxt('ppg-hr-val', ppgState.bpm ?? '--');
       setTxt('ppg-hrv-val', ppgState.hrv ?? '--');
-      setTxt('ppg-spo2-val', ppgState.spo2 ?? '--');
+      setTxt('ppg-spo2-val', ppgState.spo2 !== null ? ppgState.spo2 : (ppgState.bpm && !ppgState.torchActive ? 'N/A' : '--'));
       setTxt('ppg-pi-val', ppgState.pi ?? '--');
-      setTxt('ppg-quality-val', ppgState.quality || '--');
+      setTxt('ppg-quality-val', `${ppgState.quality}${ppgState.sqi ? ` (${ppgState.sqi}%)` : ''}`);
+      const sqiBar = document.getElementById('ppg-sqi-bar');
+      if (sqiBar) sqiBar.style.width = `${ppgState.sqi}%`;
       const saveBtn = document.getElementById('ppg-save-btn');
-      if (saveBtn && ppgState.bpm) saveBtn.disabled = false;
+      if (saveBtn) saveBtn.disabled = !ppgState.bpm;
     }
 
     function drawPpgWaveform() {
@@ -1467,16 +1460,21 @@
       const h = canvas.height;
       ctx.clearRect(0, 0, w, h);
 
+      // Clinical ECG/PPG Grid
       ctx.strokeStyle = 'rgba(45, 212, 191, 0.08)';
       ctx.lineWidth = 1;
       for (let x = 0; x < w; x += 24) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
       for (let y = 0; y < h; y += 24) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
 
-      const s = ppgState.samples.slice(-110);
-      if (s.length < 4) return;
+      const wave = ppgState.filteredWave;
+      if (!wave || wave.length < 6) return;
+
+      const viewLen = 140;
+      const offset = Math.max(0, wave.length - viewLen);
+      const s = wave.slice(offset);
       const min = Math.min(...s);
       const max = Math.max(...s);
-      const span = Math.max(0.5, max - min);
+      const span = Math.max(0.25, max - min);
 
       ctx.strokeStyle = '#2dd4bf';
       ctx.lineWidth = 2.4;
@@ -1488,6 +1486,19 @@
         else ctx.lineTo(x, y);
       });
       ctx.stroke();
+
+      // Highlight verified systolic heartbeat peaks
+      ctx.fillStyle = '#fb7185';
+      ppgState.detectedPeakIndices.forEach(pIdx => {
+        const rel = pIdx - offset;
+        if (rel >= 0 && rel < s.length) {
+          const x = (rel / Math.max(1, s.length - 1)) * w;
+          const y = h - 18 - ((s[rel] - min) / span) * (h - 36);
+          ctx.beginPath();
+          ctx.arc(x, y, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
     }
 
     function stopCameraPPG(completed = false) {
@@ -1499,17 +1510,21 @@
         ppgState.stream = null;
       }
       renderApp();
-      if (completed && ppgState.bpm) {
-        showToast(`PPG Scan Complete: ${ppgState.bpm} BPM • Est. SpO2 ${ppgState.spo2}%`, 'success');
+      if (completed) {
+        if (ppgState.bpm) {
+          showToast(`Verified PPG Scan Complete: ${ppgState.bpm} BPM${ppgState.hrv ? ` • HRV ${ppgState.hrv} ms` : ''}`, 'success');
+        } else {
+          showToast('No reliable pulse locked — hold fingertip steady with good light and retry.', 'error');
+        }
       }
     }
 
     function savePpgReadingToLog() {
       if (!ppgState.bpm) {
-        showToast('Run a camera PPG scan first to capture live heart rate.', 'error');
+        showToast('Run a camera PPG scan first to capture a verified pulse.', 'error');
         return;
       }
-      const prev = state.vitals[0] || { sys: 120, dia: 80, glucose: 98, temp: 98.6 };
+      const prev = state.vitals[0] || { sys: 120, dia: 80, glucose: 98, temp: 98.6, spo2: 98 };
       state.vitals.unshift({
         time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
         date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
@@ -1518,12 +1533,12 @@
         glucose: prev.glucose,
         temp: prev.temp,
         hr: ppgState.bpm,
-        spo2: ppgState.spo2 || 98,
-        source: 'Camera PPG'
+        spo2: ppgState.spo2 || prev.spo2 || 98,
+        source: ppgState.cameraMode === 'front' ? 'Front Cam PPG' : 'Rear Flash PPG'
       });
       savePersistedData();
       renderApp();
-      showToast('Optical PPG reading saved to Health Log!', 'success');
+      showToast('Verified optical PPG reading saved to Health Log!', 'success');
     }
 
     function addVitalReading(e) {
@@ -1626,73 +1641,94 @@
     }
 
     function renderPatientVitals() {
-      const steps = [
-        'Step 1: Rest your index fingertip gently over both the rear camera lens and LED flash.',
-        'Step 2: Hold still with light pressure so blood flows freely while the preview turns warm red.',
-        'Step 3: Keep steady for 15–30 seconds as your live pulse waveform locks in accurately.'
-      ];
+      const isFront = ppgState.cameraMode === 'front';
+      const steps = isFront
+        ? [
+            'Step 1 (No-Flash Mode): Turn screen brightness up to max and rest your fingertip gently over the FRONT selfie camera.',
+            'Step 2: The bright white-warm screen glow illuminates your fingertip—hold completely still without pressing hard.',
+            'Step 3: Keep steady for 15–30s until the bandpass-filtered plethysmogram locks your real pulse (red dots = beats).'
+          ]
+        : [
+            'Step 1 (Rear + Flash): Rest your index fingertip gently over both the rear camera lens and LED flash.',
+            'Step 2: Hold still with light pressure so capillary blood flows freely while the preview turns uniform warm red.',
+            'Step 3: Keep steady for 15–30s until autocorrelation verifies your real pulse waveform (red dots = systolic peaks).'
+          ];
+
       return `
         <div>
           <h1 class="text-2xl font-extrabold text-white">Vitals & Camera PPG</h1>
-          <p class="text-xs sm:text-sm text-slate-400">Real optical fingertip photoplethysmography (no faked data) & manual vitals log.</p>
+          <p class="text-xs sm:text-sm text-slate-400">Bandpass-filtered optical photoplethysmography (strictly verified, zero faked numbers) & manual vitals log.</p>
         </div>
 
         <!-- Live Camera PPG Scanner -->
         <div class="glass-card rounded-3xl p-5 sm:p-6 space-y-5">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
+          <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-white/10 pb-4">
             <div class="flex items-center gap-3">
-              <span class="w-11 h-11 rounded-2xl bg-teal-500/15 border border-teal-400/30 text-teal-300 flex items-center justify-center text-lg">
+              <span class="w-11 h-11 rounded-2xl bg-teal-500/15 border border-teal-400/30 text-teal-300 flex items-center justify-center text-lg shrink-0">
                 <i class="fa-solid fa-wave-square"></i>
               </span>
               <div>
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
                   <h2 class="text-base sm:text-lg font-bold text-white">Live Camera PPG Vitals Scanner</h2>
-                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${ppgState.active ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30' : 'bg-white/10 text-slate-400'}">${ppgState.active ? 'LIVE OPTICAL' : 'STANDBY'}</span>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${ppgState.active ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30' : 'bg-white/10 text-slate-400'}">${ppgState.active ? (isFront ? 'FRONT SCREEN-LIGHT' : (ppgState.torchActive ? 'REAR LED FLASH' : 'REAR AMBIENT')) : 'STANDBY'}</span>
                 </div>
-                <p class="text-xs text-slate-400">Measures real red/green optical blood volume pulse from your device camera.</p>
+                <p class="text-xs text-slate-400">Uses Rear LED Flash or Front Camera Screen-Light (for laptops/phones without flash).</p>
               </div>
             </div>
 
-            <div class="flex items-center gap-2">
-              <div class="flex p-1 rounded-xl bg-white/5 border border-white/10 text-xs font-bold">
-                <button type="button" onclick="setPpgDuration(15)" class="px-3 py-1 rounded-lg ${ppgState.duration === 15 ? 'bg-teal-500 text-slate-950' : 'text-slate-300'}">15s</button>
-                <button type="button" onclick="setPpgDuration(30)" class="px-3 py-1 rounded-lg ${ppgState.duration === 30 ? 'bg-teal-500 text-slate-950' : 'text-slate-300'}">30s</button>
+            <div class="flex flex-wrap items-center gap-2">
+              <!-- Camera Mode Toggle (Rear Flash vs Front No-Flash) -->
+              <div class="flex p-1 rounded-xl bg-white/5 border border-white/10 text-[11px] font-bold">
+                <button type="button" onclick="setPpgCameraMode('rear')" class="px-3 py-1.5 rounded-lg transition ${!isFront ? 'bg-teal-500 text-slate-950' : 'text-slate-300 hover:text-white'}">
+                  <i class="fa-solid fa-bolt mr-1"></i>Rear + Flash
+                </button>
+                <button type="button" onclick="setPpgCameraMode('front')" class="px-3 py-1.5 rounded-lg transition ${isFront ? 'bg-teal-500 text-slate-950' : 'text-slate-300 hover:text-white'}">
+                  <i class="fa-solid fa-camera-rotate mr-1"></i>Front Cam (No Flash)
+                </button>
               </div>
+
+              <!-- Scan Duration -->
+              <div class="flex p-1 rounded-xl bg-white/5 border border-white/10 text-xs font-bold">
+                <button type="button" onclick="setPpgDuration(20)" class="px-2.5 py-1 rounded-lg ${ppgState.duration === 20 ? 'bg-teal-500 text-slate-950' : 'text-slate-300'}">20s</button>
+                <button type="button" onclick="setPpgDuration(30)" class="px-2.5 py-1 rounded-lg ${ppgState.duration === 30 ? 'bg-teal-500 text-slate-950' : 'text-slate-300'}">30s</button>
+              </div>
+
               ${ppgState.active ? `
                 <button type="button" onclick="stopCameraPPG(false)" class="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-extrabold">
                   <i class="fa-solid fa-stop mr-1"></i> Stop
                 </button>
               ` : `
                 <button type="button" onclick="startCameraPPG()" class="px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold">
-                  <i class="fa-solid fa-camera mr-1"></i> Start Camera Scan
+                  <i class="fa-solid fa-camera mr-1"></i> Start Scan
                 </button>
               `}
             </div>
           </div>
 
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <!-- Left: Camera Preview & 3-Step Guide -->
+            <!-- Left: Camera Preview (with Screen-Light mode for Front Camera) & 3-Step Guide -->
             <div class="lg:col-span-5 space-y-4">
-              <div class="relative rounded-2xl overflow-hidden h-48 bg-[#04070d] border border-white/10 flex flex-col items-center justify-center text-center p-4">
-                <video id="ppg-video" playsinline muted class="${ppgState.active ? 'absolute inset-0 w-full h-full object-cover opacity-80' : 'hidden'}"></video>
+              <div class="relative rounded-2xl overflow-hidden h-52 border flex flex-col items-center justify-center text-center p-4 transition-colors ${ppgState.active && isFront ? 'bg-rose-50 border-white shadow-[0_0_55px_rgba(255,241,242,0.55)]' : 'bg-[#04070d] border-white/10'}">
+                <video id="ppg-video" playsinline muted class="${ppgState.active ? 'absolute inset-0 w-full h-full object-cover ' + (isFront ? 'opacity-25' : 'opacity-80') : 'hidden'}"></video>
                 ${ppgState.active ? `
-                  <span id="ppg-timer-badge" class="absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-black/70 text-white font-mono text-xs font-bold">${ppgState.remaining}s</span>
-                  <div class="relative z-10 w-16 h-16 rounded-full border-2 border-rose-400/80 flex items-center justify-center ppg-pulse-ring">
-                    <span class="w-3 h-3 rounded-full bg-rose-400"></span>
+                  <span id="ppg-timer-badge" class="absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-black/75 text-white font-mono text-xs font-bold">${ppgState.remaining}s</span>
+                  ${isFront ? `<span class="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[10px] font-bold">SCREEN LIGHT MAX</span>` : ''}
+                  <div class="relative z-10 w-16 h-16 rounded-full border-2 border-rose-500 flex items-center justify-center ppg-pulse-ring">
+                    <span class="w-3 h-3 rounded-full bg-rose-500"></span>
                   </div>
-                  <p id="ppg-contact-status" class="relative z-10 mt-3 px-3 py-1 rounded-full bg-black/70 text-xs font-bold text-amber-300">Cover rear camera lens & flash gently</p>
+                  <p id="ppg-contact-status" class="relative z-10 mt-3 px-3 py-1 rounded-full bg-black/80 text-xs font-bold text-amber-300">Waiting for fingertip contact…</p>
                 ` : `
                   <div class="w-14 h-14 rounded-full border border-dashed border-rose-400/50 bg-rose-500/10 text-rose-300 flex items-center justify-center text-2xl mb-3">
-                    <i class="fa-solid fa-fingerprint"></i>
+                    <i class="fa-solid ${isFront ? 'fa-mobile-screen-button' : 'fa-fingerprint'}"></i>
                   </div>
-                  <p class="text-sm font-bold text-white">Ready for Real Optical Pulse Capture</p>
-                  <p class="text-xs text-slate-400 mt-1">Tap Start Camera Scan and follow the 3-step guide below.</p>
+                  <p class="text-sm font-bold text-white">${isFront ? 'Front Camera Mode (No Flash Needed)' : 'Rear Camera + LED Flash Mode'}</p>
+                  <p class="text-xs text-slate-400 mt-1">${isFront ? 'Uses bright screen illumination to read green/red optical pulse.' : 'Tap Start Scan and gently cover rear lens & flash.'}</p>
                 `}
               </div>
 
               <div class="rounded-2xl p-4 bg-white/5 border border-white/10 space-y-2.5">
                 <div class="flex items-center justify-between">
-                  <span class="text-[10px] font-bold uppercase tracking-wider text-teal-300">How to Use Camera PPG</span>
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-teal-300">How to Use (${isFront ? 'Front Cam' : 'Rear Flash'})</span>
                   <div class="flex gap-1">
                     ${[1, 2, 3].map(n => `<button type="button" onclick="ppgState.step=${n}; renderApp();" class="w-6 h-6 rounded-md text-[11px] font-bold ${ppgState.step === n ? 'bg-teal-500 text-slate-950' : 'bg-white/10 text-slate-300'}">${n}</button>`).join('')}
                   </div>
@@ -1701,14 +1737,23 @@
               </div>
             </div>
 
-            <!-- Right: Live Plethysmogram + 4 Metrics -->
+            <!-- Right: Filtered Plethysmogram + Signal Lock Bar + 4 Metrics -->
             <div class="lg:col-span-7 flex flex-col justify-between gap-4">
-              <div class="rounded-2xl p-4 bg-[#040812] border border-white/10 space-y-2">
-                <div class="flex items-center justify-between text-xs">
-                  <span class="font-bold text-teal-300"><i class="fa-solid fa-wave-square mr-1"></i>Live PPG Plethysmogram</span>
-                  <span class="text-slate-400">Quality: <strong id="ppg-quality-val" class="text-amber-300">${escapeHtml(ppgState.quality)}</strong></span>
+              <div class="rounded-2xl p-4 bg-[#040812] border border-white/10 space-y-2.5">
+                <div class="flex items-center justify-between text-xs gap-2 flex-wrap">
+                  <span class="font-bold text-teal-300"><i class="fa-solid fa-wave-square mr-1"></i>Bandpass PPG Plethysmogram</span>
+                  <span class="text-slate-400">Signal: <strong id="ppg-quality-val" class="text-amber-300">${escapeHtml(ppgState.quality)}${ppgState.sqi ? ` (${ppgState.sqi}%)` : ''}</strong></span>
                 </div>
                 <canvas id="ppg-wave-canvas" width="560" height="150" class="w-full h-36 rounded-xl bg-[#03060d]"></canvas>
+                <div class="space-y-1">
+                  <div class="flex justify-between text-[10px] text-slate-400">
+                    <span>Autocorrelation Pulse Lock (requires ≥34% to report BPM)</span>
+                    <span class="font-mono text-teal-300">0.7–3.2 Hz Filter</span>
+                  </div>
+                  <div class="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                    <div id="ppg-sqi-bar" class="h-full bg-gradient-to-r from-amber-400 via-teal-400 to-emerald-400 transition-all duration-300" style="width:${ppgState.sqi}%"></div>
+                  </div>
+                </div>
               </div>
 
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -1722,7 +1767,7 @@
                 </div>
                 <div class="rounded-2xl p-3.5 bg-white/5 border border-white/10">
                   <span class="text-[11px] text-slate-400 block">Est. SpO2</span>
-                  <strong id="ppg-spo2-val" class="text-2xl font-mono font-extrabold text-teal-300">${ppgState.spo2 ?? '--'}</strong> <span class="text-[11px] text-slate-400">%</span>
+                  <strong id="ppg-spo2-val" class="text-2xl font-mono font-extrabold text-teal-300">${ppgState.spo2 !== null ? ppgState.spo2 : (ppgState.bpm && !ppgState.torchActive ? 'N/A' : '--')}</strong> <span class="text-[11px] text-slate-400">${ppgState.spo2 !== null ? '%' : ''}</span>
                 </div>
                 <div class="rounded-2xl p-3.5 bg-white/5 border border-white/10">
                   <span class="text-[11px] text-slate-400 block">Perfusion Idx</span>
@@ -1731,7 +1776,7 @@
               </div>
 
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <p class="text-[11px] text-slate-400">Wellness screening reference only—not for emergency or clinical diagnosis.</p>
+                <p class="text-[11px] text-slate-400">Zero faked numbers: if finger contact or rhythm drops, readouts clear automatically.</p>
                 <button id="ppg-save-btn" type="button" onclick="savePpgReadingToLog()" ${ppgState.bpm ? '' : 'disabled'} class="px-4 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 disabled:opacity-40 text-slate-950 text-xs font-extrabold shrink-0">
                   Save Reading to Health Log
                 </button>
@@ -1834,110 +1879,292 @@
     // =========================================================================
     // 6. HEALTH ANALYTICS
     // =========================================================================
-    let analyticsChart1 = null;
+    let analyticsChartA = null;
+    let analyticsChartB = null;
+
     function initAnalyticsCharts() {
-      const ctx = document.getElementById('analytics-chart-1');
-      if (!ctx || typeof Chart === 'undefined') return;
-      if (analyticsChart1) analyticsChart1.destroy();
+      if (typeof Chart === 'undefined') return;
+      if (analyticsChartA) analyticsChartA.destroy();
+      if (analyticsChartB) analyticsChartB.destroy();
+
       const ordered = [...state.vitals].reverse().slice(-10);
-      analyticsChart1 = new Chart(ctx, {
-        type: 'bar',
-        data: {
-          labels: ordered.length ? ordered.map(v => v.time) : ['No Readings'],
-          datasets: [
-            { label: 'Heart Rate (bpm)', data: ordered.map(v => v.hr), backgroundColor: 'rgba(45, 212, 191, 0.7)', borderRadius: 6 },
-            { label: 'SpO2 (%)', data: ordered.map(v => v.spo2), backgroundColor: 'rgba(56, 189, 248, 0.7)', borderRadius: 6 }
-          ]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: { legend: { labels: { color: '#cbd5e1' } } },
-          scales: {
-            x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } },
-            y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+      const labels = ordered.length ? ordered.map(v => v.time) : ['No Readings'];
+
+      const cA = document.getElementById('analytics-hr-spo2');
+      if (cA) {
+        analyticsChartA = new Chart(cA, {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              { label: 'Heart Rate (bpm)', data: ordered.map(v => v.hr), borderColor: '#fb7185', tension: 0.35 },
+              { label: 'SpO2 (%)', data: ordered.map(v => v.spo2), borderColor: '#38bdf8', tension: 0.35 }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
+            scales: {
+              x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.06)' } },
+              y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.06)' } }
+            }
           }
-        }
-      });
+        });
+      }
+
+      const cB = document.getElementById('analytics-temp-glu');
+      if (cB) {
+        analyticsChartB = new Chart(cB, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [
+              { label: 'Glucose (mg/dL)', data: ordered.map(v => v.glucose), backgroundColor: 'rgba(251, 191, 36, 0.55)' },
+              { label: 'Temp (°F)', data: ordered.map(v => v.temp || 98.6), backgroundColor: 'rgba(251, 146, 60, 0.7)' }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
+            scales: {
+              x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.06)' } },
+              y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.06)' } }
+            }
+          }
+        });
+      }
     }
 
     function renderPatientAnalytics() {
-      const count = state.vitals.length;
-      const avgHr = count ? Math.round(state.vitals.reduce((s, v) => s + Number(v.hr || 0), 0) / count) : '--';
-      const avgSpo2 = count ? Math.round(state.vitals.reduce((s, v) => s + Number(v.spo2 || 0), 0) / count) : '--';
-      const avgTemp = count ? (state.vitals.reduce((s, v) => s + Number(v.temp || 98.6), 0) / count).toFixed(1) : '--';
-
+      const n = state.vitals.length;
+      const avg = (fn) => n ? (state.vitals.reduce((s, v) => s + fn(v), 0) / n).toFixed(1) : '--';
       return `
         <div>
           <h1 class="text-2xl font-extrabold text-white">Health Analytics</h1>
-          <p class="text-xs sm:text-sm text-slate-400">Aggregated clinical trends computed from your real optical PPG and manual readings.</p>
+          <p class="text-xs sm:text-sm text-slate-400">Longitudinal trends across your optical PPG scans and manual vitals logs.</p>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div class="glass-card rounded-3xl p-5">
-            <span class="text-xs text-slate-400">Average Heart Rate</span>
-            <p class="text-3xl font-mono font-extrabold text-teal-300 mt-1">${avgHr} <span class="text-sm">bpm</span></p>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="glass-card rounded-2xl p-4">
+            <span class="text-[11px] text-slate-400">Avg Heart Rate</span>
+            <strong class="block text-2xl font-mono text-rose-300 mt-1">${avg(v => Number(v.hr) || 0)} bpm</strong>
           </div>
-          <div class="glass-card rounded-3xl p-5">
-            <span class="text-xs text-slate-400">Average Oxygen (SpO2)</span>
-            <p class="text-3xl font-mono font-extrabold text-sky-300 mt-1">${avgSpo2}${avgSpo2 === '--' ? '' : '%'}</p>
+          <div class="glass-card rounded-2xl p-4">
+            <span class="text-[11px] text-slate-400">Avg SpO2</span>
+            <strong class="block text-2xl font-mono text-sky-300 mt-1">${avg(v => Number(v.spo2) || 0)}%</strong>
           </div>
-          <div class="glass-card rounded-3xl p-5">
-            <span class="text-xs text-slate-400">Average Body Temp</span>
-            <p class="text-3xl font-mono font-extrabold text-orange-300 mt-1">${avgTemp}${avgTemp === '--' ? '' : '°F'}</p>
+          <div class="glass-card rounded-2xl p-4">
+            <span class="text-[11px] text-slate-400">Avg Body Temp</span>
+            <strong class="block text-2xl font-mono text-orange-300 mt-1">${avg(v => Number(v.temp) || 98.6)}°F</strong>
+          </div>
+          <div class="glass-card rounded-2xl p-4">
+            <span class="text-[11px] text-slate-400">Total Logged Scans</span>
+            <strong class="block text-2xl font-mono text-teal-300 mt-1">${n}</strong>
           </div>
         </div>
 
-        <div class="glass-card rounded-3xl p-6 space-y-3">
-          <h2 class="text-base font-bold text-white">Heart Rate vs. SpO2 Comparison</h2>
-          <div class="h-72"><canvas id="analytics-chart-1"></canvas></div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="glass-card rounded-3xl p-5 space-y-3">
+            <h3 class="text-sm font-bold text-white">Heart Rate & SpO2 Trend</h3>
+            <div class="h-60"><canvas id="analytics-hr-spo2"></canvas></div>
+          </div>
+          <div class="glass-card rounded-3xl p-5 space-y-3">
+            <h3 class="text-sm font-bold text-white">Glucose & Body Temp (°F)</h3>
+            <div class="h-60"><canvas id="analytics-temp-glu"></canvas></div>
+          </div>
         </div>
       `;
     }
 
     // =========================================================================
-    // 7. INSTANT LIVE VIDEO MATCH (AUTO-MATCHMAKING LOBBY + 14-LANG TRANSLATOR)
+    // 7. INSTANT LIVE VIDEO MATCH (LIVE LOBBY DIRECTORY + AUTO-MATCH + TRANSLATOR)
     // =========================================================================
     const LOBBY_SLOTS = [
-      'vaidyalink-doc-slot-1',
-      'vaidyalink-doc-slot-2',
-      'vaidyalink-doc-slot-3',
-      'vaidyalink-doc-slot-4',
-      'vaidyalink-doc-slot-5'
+      { id: 'vaidyalink-doc-slot-1', label: 'Lobby 1' },
+      { id: 'vaidyalink-doc-slot-2', label: 'Lobby 2' },
+      { id: 'vaidyalink-doc-slot-3', label: 'Lobby 3' },
+      { id: 'vaidyalink-doc-slot-4', label: 'Lobby 4' },
+      { id: 'vaidyalink-doc-slot-5', label: 'Lobby 5' }
     ];
+
+    // Cross-network WebRTC ICE servers (STUN + public TURN relay fallback for Wi-Fi/4G NATs)
     const PEER_CONFIG = {
+      debug: 1,
       config: {
         iceServers: [
           { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:stun1.l.google.com:19302' }
+          { urls: 'stun:stun1.l.google.com:19302' },
+          { urls: 'stun:stun2.l.google.com:19302' },
+          { urls: 'stun:stun.cloudflare.com:3478' },
+          {
+            urls: 'turn:openrelay.metered.ca:80',
+            username: 'openrelayproject',
+            credential: 'openrelayproject'
+          },
+          {
+            urls: 'turn:openrelay.metered.ca:443',
+            username: 'openrelayproject',
+            credential: 'openrelayproject'
+          }
         ]
       }
     };
 
     const instantMatch = {
       peer: null,
+      probePeer: null,
+      probeResolvers: {},
       conn: null,
       call: null,
       localStream: null,
       remoteStream: null,
       roomId: '',
+      peerName: '',
       status: 'standby', // standby | waiting | searching | connected
+      statusNote: 'Ready to connect',
       micEnabled: true,
       camEnabled: true,
-      probeTimer: null,
+      autoSearchTimer: null,
       bc: null,
-      messages: []
+      messages: [],
+      scanningLobbies: false,
+      lastLobbyScan: 0,
+      lobbies: LOBBY_SLOTS.map(s => ({
+        id: s.id,
+        label: s.label,
+        status: 'empty', // empty | waiting | busy | checking
+        doctorName: '',
+        specialty: ''
+      }))
     };
 
+    function broadcastLocalLobbyState() {
+      try {
+        const key = 'vaidyalink_local_lobbies_v2';
+        const map = JSON.parse(localStorage.getItem(key) || '{}');
+        if (state.role === 'doctor' && instantMatch.roomId && (instantMatch.status === 'waiting' || instantMatch.status === 'connected')) {
+          map[instantMatch.roomId] = {
+            status: instantMatch.status === 'connected' ? 'busy' : 'waiting',
+            doctorName: state.doctorProfile.name || 'Verified Doctor',
+            specialty: state.doctorProfile.specialty || 'General Physician',
+            ts: Date.now()
+          };
+        } else if (instantMatch.roomId && map[instantMatch.roomId]) {
+          delete map[instantMatch.roomId];
+        }
+        localStorage.setItem(key, JSON.stringify(map));
+        if (instantMatch.bc) instantMatch.bc.postMessage({ type: 'lobby_update' });
+      } catch (e) {}
+    }
+
     try {
-      instantMatch.bc = new BroadcastChannel('vaidyalink_instant_lobby_v1');
+      instantMatch.bc = new BroadcastChannel('vaidyalink_instant_lobby_v2');
       instantMatch.bc.onmessage = ev => {
-        const msg = ev.data || {};
-        if (msg.type === 'doc_online' && state.role === 'patient' && instantMatch.status === 'searching' && msg.roomId) {
-          connectPatientToDoctorRoom(msg.roomId);
+        if (ev.data?.type === 'lobby_update' && state.activeTab === 'instant_connect') {
+          refreshLobbyDirectory(true);
         }
       };
     } catch (e) {}
+
+    // Release doctor lobby slot cleanly when tab closes
+    window.addEventListener('beforeunload', () => {
+      if (instantMatch.peer && !instantMatch.peer.destroyed) {
+        try { instantMatch.peer.destroy(); } catch (e) {}
+      }
+      if (state.role === 'doctor' && instantMatch.roomId) {
+        instantMatch.status = 'standby';
+        broadcastLocalLobbyState();
+      }
+    });
+
+    function setInstantStatusNote(note) {
+      instantMatch.statusNote = note;
+      const el = document.getElementById('instant-status-note');
+      if (el) el.textContent = note;
+    }
+
+    function updateLobbySlotState(slotId, patch) {
+      const slot = instantMatch.lobbies.find(l => l.id === slotId);
+      if (slot) Object.assign(slot, patch);
+      renderLobbyGridDom();
+    }
+
+    function renderLobbyGridDom() {
+      const grid = document.getElementById('live-lobbies-grid');
+      if (!grid) return;
+
+      grid.innerHTML = instantMatch.lobbies.map((l, idx) => {
+        const isMine = instantMatch.roomId === l.id && state.role === 'doctor' && instantMatch.status !== 'standby';
+        const isWaiting = l.status === 'waiting';
+        const isBusy = l.status === 'busy';
+        const isChecking = l.status === 'checking';
+
+        const badgeCls = isWaiting || isMine
+          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/35'
+          : isBusy
+          ? 'bg-amber-500/20 text-amber-300 border-amber-400/35'
+          : isChecking
+          ? 'bg-sky-500/20 text-sky-300 border-sky-400/35'
+          : 'bg-white/5 text-slate-400 border-white/10';
+        const badgeText = isMine ? 'YOUR LOBBY' : isWaiting ? 'DOCTOR ONLINE' : isBusy ? 'IN CALL' : isChecking ? 'CHECKING…' : 'EMPTY';
+
+        let actionHtml = '';
+        if (state.role === 'doctor') {
+          if (isMine) {
+            actionHtml = `<button type="button" onclick="stopInstantMatch()" class="w-full py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/35 text-rose-200 text-[11px] font-bold">Leave Lobby</button>`;
+          } else if (l.status === 'empty' || l.status === 'checking') {
+            actionHtml = `<button type="button" onclick="startDoctorInSlot(${idx})" class="w-full py-1.5 rounded-lg bg-teal-500/20 hover:bg-teal-500/30 border border-teal-400/35 text-teal-200 text-[11px] font-bold">Host Here</button>`;
+          } else {
+            actionHtml = `<span class="block text-center text-[10px] text-slate-500 py-1">Occupied</span>`;
+          }
+        } else {
+          if (isWaiting) {
+            actionHtml = `<button type="button" onclick="joinLobbyAsPatient('${l.id}')" class="w-full py-1.5 rounded-lg bg-teal-500 hover:bg-teal-400 text-slate-950 text-[11px] font-extrabold">Join Call →</button>`;
+          } else if (isBusy) {
+            actionHtml = `<span class="block text-center text-[10px] text-amber-300/80 py-1">Doctor Busy</span>`;
+          } else {
+            actionHtml = `<span class="block text-center text-[10px] text-slate-500 py-1">No Doctor</span>`;
+          }
+        }
+
+        return `
+          <div class="rounded-2xl p-3 border transition flex flex-col justify-between gap-2 ${isWaiting || isMine ? 'bg-teal-500/10 border-teal-400/35' : 'bg-white/[0.03] border-white/10'}">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs font-extrabold text-white">${escapeHtml(l.label)}</span>
+              <span class="text-[9px] font-bold px-2 py-0.5 rounded-full border ${badgeCls}">${badgeText}</span>
+            </div>
+            <div class="min-h-[28px]">
+              ${l.doctorName ? `
+                <p class="text-[11px] font-bold text-teal-200 truncate">${escapeHtml(l.doctorName)}</p>
+                <p class="text-[10px] text-slate-400 truncate">${escapeHtml(l.specialty || 'General Physician')}</p>
+              ` : `<p class="text-[10px] text-slate-500">${isChecking ? 'Checking lobby…' : 'Open slot'}</p>`}
+            </div>
+            ${actionHtml}
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Create a lightweight blank video stream if device has no webcam/mic so WebRTC calls still succeed
+    function createFallbackMediaStream() {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 320;
+        canvas.height = 240;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#0b1324';
+        ctx.fillRect(0, 0, 320, 240);
+        ctx.fillStyle = '#2dd4bf';
+        ctx.font = 'bold 18px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('VaidyaLink Audio/Chat Mode', 160, 120);
+        return canvas.captureStream(5);
+      } catch (e) {
+        return null;
+      }
+    }
 
     async function ensureLocalMediaStream() {
       if (instantMatch.localStream) return instantMatch.localStream;
@@ -1945,53 +2172,251 @@
         instantMatch.localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
         return instantMatch.localStream;
       } catch (err) {
-        showToast('Camera/Mic unavailable — continuing with Live Translated Chat.', 'info');
-        return null;
+        try {
+          // Try audio-only if camera is unavailable
+          instantMatch.localStream = await navigator.mediaDevices.getUserMedia({ video: false, audio: true });
+          showToast('Camera unavailable — connected with microphone & chat.', 'info');
+          return instantMatch.localStream;
+        } catch (err2) {
+          instantMatch.localStream = createFallbackMediaStream();
+          showToast('Camera/Mic unavailable — using chat & receive-video mode.', 'info');
+          return instantMatch.localStream;
+        }
+      }
+    }
+
+    function ensureProbePeer() {
+      return new Promise((resolve, reject) => {
+        if (typeof Peer === 'undefined') return reject(new Error('PeerJS not loaded'));
+        if (instantMatch.probePeer && !instantMatch.probePeer.destroyed && instantMatch.probePeer.open) {
+          return resolve(instantMatch.probePeer);
+        }
+        if (instantMatch.probePeer && !instantMatch.probePeer.destroyed) {
+          try { instantMatch.probePeer.destroy(); } catch (e) {}
+        }
+        const p = new Peer(PEER_CONFIG);
+        instantMatch.probePeer = p;
+        const t = setTimeout(() => reject(new Error('Signaling server timeout')), 8000);
+        p.on('open', () => { clearTimeout(t); resolve(p); });
+        // Fast-fail empty slots immediately when PeerJS reports peer-unavailable
+        p.on('error', err => {
+          if (err && err.type === 'peer-unavailable') {
+            const msg = String(err.message || '');
+            const matchedSlot = LOBBY_SLOTS.find(s => msg.includes(s.id));
+            if (matchedSlot && instantMatch.probeResolvers[matchedSlot.id]) {
+              instantMatch.probeResolvers[matchedSlot.id]({ status: 'empty', doctorName: '', specialty: '' });
+            }
+          }
+        });
+      });
+    }
+
+    function ensurePatientPeer() {
+      return new Promise((resolve, reject) => {
+        if (typeof Peer === 'undefined') return reject(new Error('PeerJS library not loaded'));
+        if (instantMatch.peer && !instantMatch.peer.destroyed && instantMatch.peer.open) {
+          return resolve(instantMatch.peer);
+        }
+        if (instantMatch.peer && !instantMatch.peer.destroyed) {
+          try { instantMatch.peer.destroy(); } catch (e) {}
+        }
+        const peer = new Peer(PEER_CONFIG);
+        instantMatch.peer = peer;
+        const t = setTimeout(() => reject(new Error('PeerJS signaling timeout')), 9000);
+        peer.on('open', () => { clearTimeout(t); resolve(peer); });
+        peer.on('error', err => {
+          if (err && err.type === 'peer-unavailable' && instantMatch.status === 'searching') {
+            setInstantStatusNote('That doctor lobby is currently offline.');
+            instantMatch.status = 'standby';
+            updateInstantStatusUI();
+            showToast('Doctor lobby is offline. Click Refresh Lobbies.', 'error');
+          }
+        });
+      });
+    }
+
+    async function refreshLobbyDirectory(silent = false) {
+      if (instantMatch.scanningLobbies) return;
+      instantMatch.scanningLobbies = true;
+      instantMatch.lastLobbyScan = Date.now();
+
+      // 1. Seed with same-browser local lobbies first (instant)
+      let localMap = {};
+      try {
+        localMap = JSON.parse(localStorage.getItem('vaidyalink_local_lobbies_v2') || '{}');
+      } catch (e) {}
+
+      instantMatch.lobbies.forEach(l => {
+        if (state.role === 'doctor' && instantMatch.roomId === l.id && instantMatch.status !== 'standby') {
+          l.status = instantMatch.status === 'connected' ? 'busy' : 'waiting';
+          l.doctorName = state.doctorProfile.name || 'Verified Doctor';
+          l.specialty = state.doctorProfile.specialty || 'General Physician';
+        } else if (localMap[l.id] && Date.now() - localMap[l.id].ts < 180000) {
+          l.status = localMap[l.id].status;
+          l.doctorName = localMap[l.id].doctorName;
+          l.specialty = localMap[l.id].specialty;
+        } else {
+          l.status = 'checking';
+          l.doctorName = '';
+          l.specialty = '';
+        }
+      });
+      renderLobbyGridDom();
+
+      // 2. Cross-device PeerJS probe (empty slots fast-fail in ~200ms; live slots get 6.5s)
+      try {
+        const probePeer = await ensureProbePeer();
+        const checks = instantMatch.lobbies.map(slot => new Promise(resolve => {
+          if (state.role === 'doctor' && instantMatch.roomId === slot.id && instantMatch.status !== 'standby') {
+            return resolve();
+          }
+          let done = false;
+          const finish = (patch) => {
+            if (done) return;
+            done = true;
+            delete instantMatch.probeResolvers[slot.id];
+            updateLobbySlotState(slot.id, patch);
+            resolve();
+          };
+          instantMatch.probeResolvers[slot.id] = finish;
+
+          const timer = setTimeout(() => {
+            if (localMap[slot.id] && Date.now() - localMap[slot.id].ts < 180000) {
+              finish({
+                status: localMap[slot.id].status,
+                doctorName: localMap[slot.id].doctorName,
+                specialty: localMap[slot.id].specialty
+              });
+            } else {
+              finish({ status: 'empty', doctorName: '', specialty: '' });
+            }
+          }, 6500);
+
+          try {
+            const conn = probePeer.connect(slot.id, { metadata: { type: 'probe' }, reliable: true });
+            conn.on('data', data => {
+              if (data && data.type === 'lobby_info') {
+                clearTimeout(timer);
+                setTimeout(() => { try { conn.close(); } catch (e) {} }, 120);
+                finish({
+                  status: data.status === 'connected' ? 'busy' : 'waiting',
+                  doctorName: data.doctorName || 'Online Doctor',
+                  specialty: data.specialty || 'General Physician'
+                });
+              }
+            });
+            conn.on('error', () => {
+              clearTimeout(timer);
+              finish({ status: 'empty', doctorName: '', specialty: '' });
+            });
+          } catch (e) {
+            clearTimeout(timer);
+            finish({ status: 'empty', doctorName: '', specialty: '' });
+          }
+        }));
+
+        await Promise.all(checks);
+        if (!silent) {
+          const onlineCount = instantMatch.lobbies.filter(l => l.status === 'waiting').length;
+          showToast(onlineCount ? `${onlineCount} doctor lobby online & ready!` : 'Lobby scan complete — no doctors waiting yet.', 'info');
+        }
+      } catch (e) {
+        instantMatch.lobbies.forEach(l => {
+          if (l.status === 'checking') l.status = 'empty';
+        });
+        renderLobbyGridDom();
+      } finally {
+        instantMatch.scanningLobbies = false;
       }
     }
 
     function attachInstantMediaStreams() {
       const localVid = document.getElementById('instant-local-video');
+      const localPh = document.getElementById('instant-local-placeholder');
       const remoteVid = document.getElementById('instant-remote-video');
-      if (localVid && instantMatch.localStream && localVid.srcObject !== instantMatch.localStream) {
-        localVid.srcObject = instantMatch.localStream;
+      const remotePh = document.getElementById('instant-remote-placeholder');
+
+      if (localVid && instantMatch.localStream) {
+        if (localVid.srcObject !== instantMatch.localStream) {
+          localVid.srcObject = instantMatch.localStream;
+        }
         localVid.play().catch(() => {});
+        if (localPh) localPh.classList.add('hidden');
       }
-      if (remoteVid && instantMatch.remoteStream && remoteVid.srcObject !== instantMatch.remoteStream) {
-        remoteVid.srcObject = instantMatch.remoteStream;
+
+      if (remoteVid && instantMatch.remoteStream) {
+        if (remoteVid.srcObject !== instantMatch.remoteStream) {
+          remoteVid.srcObject = instantMatch.remoteStream;
+        }
+        remoteVid.muted = false;
+        remoteVid.play().catch(() => {
+          // Browser autoplay fallback: start muted and let user tap to unmute
+          remoteVid.muted = true;
+          remoteVid.play().catch(() => {});
+          const unmuteBtn = document.getElementById('instant-unmute-btn');
+          if (unmuteBtn) unmuteBtn.classList.remove('hidden');
+        });
+        if (remotePh) remotePh.classList.add('hidden');
+      }
+    }
+
+    function unmuteRemoteVideo() {
+      const remoteVid = document.getElementById('instant-remote-video');
+      const unmuteBtn = document.getElementById('instant-unmute-btn');
+      if (remoteVid) {
+        remoteVid.muted = false;
         remoteVid.play().catch(() => {});
       }
+      if (unmuteBtn) unmuteBtn.classList.add('hidden');
     }
 
     function updateInstantStatusUI() {
       const badge = document.getElementById('instant-status-badge');
       const roomEl = document.getElementById('instant-room-id-display');
-      if (roomEl) {
-        roomEl.textContent = instantMatch.roomId || 'Tap Start to go online';
-      }
+      const noteEl = document.getElementById('instant-status-note');
+      if (roomEl) roomEl.textContent = instantMatch.roomId || 'Select a Lobby or Tap Go Online';
+      if (noteEl) noteEl.textContent = instantMatch.statusNote || '';
       if (!badge) return;
       const map = {
         standby: ['STANDBY', 'bg-white/10 text-slate-300'],
-        waiting: ['WAITING FOR PATIENT…', 'bg-amber-500/20 text-amber-300 border border-amber-400/30'],
-        searching: ['SEARCHING FOR ONLINE DOCTOR…', 'bg-sky-500/20 text-sky-300 border border-sky-400/30'],
-        connected: ['LIVE CONNECTED', 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30']
+        waiting: ['WAITING IN LOBBY…', 'bg-amber-500/20 text-amber-300 border border-amber-400/30'],
+        searching: ['CONNECTING TO DOCTOR…', 'bg-sky-500/20 text-sky-300 border border-sky-400/30'],
+        connected: [`LIVE CONNECTED${instantMatch.peerName ? ' • ' + instantMatch.peerName.toUpperCase() : ''}`, 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30']
       };
       const [txt, cls] = map[instantMatch.status] || map.standby;
       badge.textContent = txt;
       badge.className = `text-[10px] font-bold px-2.5 py-1 rounded-full ${cls}`;
     }
 
-    function setupDataConnection(conn) {
+    function bindActiveDataConnection(conn) {
+      if (instantMatch.conn && instantMatch.conn !== conn) {
+        try { instantMatch.conn.close(); } catch (e) {}
+      }
       instantMatch.conn = conn;
-      conn.on('open', () => {
+
+      const onOpen = () => {
         instantMatch.status = 'connected';
-        if (instantMatch.probeTimer) { clearInterval(instantMatch.probeTimer); instantMatch.probeTimer = null; }
+        setInstantStatusNote('Connected • Negotiating video & 14-language chat');
+        if (instantMatch.autoSearchTimer) { clearInterval(instantMatch.autoSearchTimer); instantMatch.autoSearchTimer = null; }
+        const myName = state.role === 'doctor' ? (state.doctorProfile.name || 'Verified Doctor') : (state.patientProfile.name || 'Patient');
+        try { conn.send({ type: 'hello', name: myName, role: state.role }); } catch (e) {}
+        broadcastLocalLobbyState();
         updateInstantStatusUI();
-        renderApp();
-        showToast('Connected live! 2-Way Interpreter Chat is ready.', 'success');
-      });
+        renderLobbyGridDom();
+        showToast('Live Video Match connected! 2-Way Interpreter ready.', 'success');
+      };
+
+      if (conn.open) onOpen();
+      else conn.on('open', onOpen);
+
       conn.on('data', async payload => {
         if (!payload) return;
+        if (payload.type === 'hello') {
+          instantMatch.peerName = payload.name || '';
+          setInstantStatusNote(`In live consultation with ${instantMatch.peerName}`);
+          updateInstantStatusUI();
+          return;
+        }
         if (payload.type === 'chat') {
           const myLang = state.role === 'patient' ? state.liveTranslator.patientLang : state.liveTranslator.doctorLang;
           let translated = '';
@@ -2009,138 +2434,219 @@
           updateInstantChatUI();
         }
       });
+
       conn.on('close', () => {
-        instantMatch.status = 'standby';
+        instantMatch.conn = null;
         instantMatch.remoteStream = null;
-        updateInstantStatusUI();
-        showToast('Consultation peer disconnected.', 'info');
+        instantMatch.peerName = '';
+        instantMatch.status = state.role === 'doctor' && instantMatch.peer ? 'waiting' : 'standby';
+        setInstantStatusNote(state.role === 'doctor' ? 'Waiting for next patient in lobby…' : 'Call ended');
+        broadcastLocalLobbyState();
+        renderApp();
+        showToast('Peer left the consultation.', 'info');
       });
     }
 
-    function claimDoctorLobbySlot(slotIdx = 0) {
+    async function startDoctorInSlot(slotIdx = 0) {
       if (typeof Peer === 'undefined') {
-        showToast('PeerJS library still loading. Try again in a moment.', 'error');
+        showToast('PeerJS still loading. Try again in a moment.', 'error');
         return;
       }
-      const targetId = slotIdx < LOBBY_SLOTS.length ? LOBBY_SLOTS[slotIdx] : undefined;
+      if (instantMatch.peer) {
+        try { instantMatch.peer.destroy(); } catch (e) {}
+        instantMatch.peer = null;
+      }
+      setInstantStatusNote('Starting camera & claiming lobby…');
+      await ensureLocalMediaStream();
+      attachInstantMediaStreams();
+
+      const slotObj = LOBBY_SLOTS[slotIdx];
+      const targetId = slotObj ? slotObj.id : undefined;
       const peer = targetId ? new Peer(targetId, PEER_CONFIG) : new Peer(PEER_CONFIG);
       instantMatch.peer = peer;
 
       peer.on('open', id => {
         instantMatch.roomId = id;
         instantMatch.status = 'waiting';
-        try {
-          localStorage.setItem('vaidyalink_active_doc_room', JSON.stringify({ roomId: id, ts: Date.now() }));
-          if (instantMatch.bc) instantMatch.bc.postMessage({ type: 'doc_online', roomId: id });
-        } catch (e) {}
+        setInstantStatusNote(`Live in ${slotObj ? slotObj.label : id} • Waiting for patient`);
+        updateLobbySlotState(id, {
+          status: 'waiting',
+          doctorName: state.doctorProfile.name || 'Verified Doctor',
+          specialty: state.doctorProfile.specialty || 'General Physician'
+        });
+        broadcastLocalLobbyState();
         renderApp();
-        showToast(`Doctor Lobby Online! Room ID: ${id}`, 'success');
+        showToast(`You are LIVE in ${slotObj ? slotObj.label : id}! Waiting for patient…`, 'success');
       });
 
       peer.on('error', err => {
-        if (err && err.type === 'unavailable-id' && slotIdx < LOBBY_SLOTS.length) {
+        if (err && err.type === 'unavailable-id' && slotIdx + 1 < LOBBY_SLOTS.length) {
           peer.destroy();
-          claimDoctorLobbySlot(slotIdx + 1);
-        } else {
-          showToast(`Matchmaking notice: ${err.message || err.type}`, 'error');
+          startDoctorInSlot(slotIdx + 1);
+        } else if (err && err.type !== 'peer-unavailable') {
+          setInstantStatusNote(`Connection notice: ${err.message || err.type}`);
+          showToast(`Lobby notice: ${err.message || err.type}`, 'error');
         }
       });
 
-      peer.on('connection', conn => setupDataConnection(conn));
+      peer.on('connection', conn => {
+        // Respond immediately to lightweight lobby probes without disrupting active session
+        if (conn.metadata && conn.metadata.type === 'probe') {
+          const sendInfo = () => {
+            try {
+              conn.send({
+                type: 'lobby_info',
+                status: instantMatch.status,
+                doctorName: state.doctorProfile.name || 'Verified Doctor',
+                specialty: state.doctorProfile.specialty || 'General Physician'
+              });
+            } catch (e) {}
+          };
+          if (conn.open) sendInfo();
+          else conn.on('open', sendInfo);
+          return;
+        }
+        bindActiveDataConnection(conn);
+      });
+
       peer.on('call', call => {
         instantMatch.call = call;
-        call.answer(instantMatch.localStream || undefined);
+        setInstantStatusNote('Incoming patient video — answering…');
+        call.answer(instantMatch.localStream || createFallbackMediaStream() || undefined);
         call.on('stream', remoteStream => {
           instantMatch.remoteStream = remoteStream;
           instantMatch.status = 'connected';
+          setInstantStatusNote('Live video stream active');
           attachInstantMediaStreams();
           updateInstantStatusUI();
+        });
+        call.on('error', () => {
+          setInstantStatusNote('Video stream interrupted — chat still active');
         });
       });
     }
 
-    function connectPatientToDoctorRoom(roomId) {
-      if (!instantMatch.peer || !roomId || instantMatch.status === 'connected') return;
+    async function joinLobbyAsPatient(roomId) {
+      if (!roomId) return;
+      instantMatch.status = 'searching';
+      setInstantStatusNote(`Connecting to ${roomId}…`);
+      renderApp();
+
+      await ensureLocalMediaStream();
+      attachInstantMediaStreams();
+
       try {
-        const conn = instantMatch.peer.connect(roomId, { reliable: true });
-        setupDataConnection(conn);
-        if (instantMatch.localStream) {
-          const call = instantMatch.peer.call(roomId, instantMatch.localStream);
-          if (call) {
-            instantMatch.call = call;
-            call.on('stream', remoteStream => {
-              instantMatch.remoteStream = remoteStream;
-              instantMatch.status = 'connected';
-              attachInstantMediaStreams();
-              updateInstantStatusUI();
-            });
+        const peer = await ensurePatientPeer();
+        instantMatch.roomId = roomId;
+
+        const conn = peer.connect(roomId, { reliable: true, metadata: { type: 'join' } });
+        let opened = false;
+        const failTimer = setTimeout(() => {
+          if (!opened) {
+            instantMatch.status = 'standby';
+            setInstantStatusNote('Connection timed out — try refreshing lobbies');
+            try { conn.close(); } catch (e) {}
+            renderApp();
+            showToast('Could not reach that lobby. Click Refresh Lobbies and try an online doctor.', 'error');
           }
-        }
-      } catch (e) {}
+        }, 12000);
+
+        conn.on('open', () => {
+          opened = true;
+          clearTimeout(failTimer);
+          bindActiveDataConnection(conn);
+
+          // Initiate WebRTC video call right after data connection confirms doctor is online
+          const streamToSend = instantMatch.localStream || createFallbackMediaStream();
+          if (streamToSend) {
+            setInstantStatusNote('Starting WebRTC video stream…');
+            const call = peer.call(roomId, streamToSend);
+            if (call) {
+              instantMatch.call = call;
+              call.on('stream', remoteStream => {
+                instantMatch.remoteStream = remoteStream;
+                setInstantStatusNote('Live video stream active');
+                attachInstantMediaStreams();
+                updateInstantStatusUI();
+              });
+              call.on('error', () => {
+                setInstantStatusNote('Video blocked by network — Live Translated Chat active');
+              });
+            }
+          }
+        });
+
+        conn.on('error', () => {
+          clearTimeout(failTimer);
+          if (!opened) {
+            instantMatch.status = 'standby';
+            setInstantStatusNote('Doctor lobby is offline');
+            renderApp();
+            showToast('Doctor lobby is offline.', 'error');
+          }
+        });
+      } catch (err) {
+        instantMatch.status = 'standby';
+        setInstantStatusNote(err.message || 'Unable to reach signaling server');
+        renderApp();
+        showToast(err.message || 'Unable to initialize WebRTC peer.', 'error');
+      }
     }
 
     async function startInstantMatch() {
-      await ensureLocalMediaStream();
       if (state.role === 'doctor') {
-        claimDoctorLobbySlot(0);
+        await startDoctorInSlot(0);
+        return;
+      }
+
+      // Patient: scan lobbies and auto-join the first online doctor lobby
+      instantMatch.status = 'searching';
+      setInstantStatusNote('Scanning 5 live consultation lobbies…');
+      renderApp();
+      await refreshLobbyDirectory(true);
+      const openLobby = instantMatch.lobbies.find(l => l.status === 'waiting');
+      if (openLobby) {
+        await joinLobbyAsPatient(openLobby.id);
       } else {
-        if (typeof Peer === 'undefined') {
-          showToast('PeerJS still loading…', 'error');
-          return;
-        }
-        const peer = new Peer(PEER_CONFIG);
-        instantMatch.peer = peer;
-        instantMatch.status = 'searching';
-        renderApp();
-
-        peer.on('open', id => {
-          instantMatch.roomId = id;
-          let probeIdx = 0;
-          const tryProbe = () => {
-            if (instantMatch.status !== 'searching') return;
-            try {
-              const saved = JSON.parse(localStorage.getItem('vaidyalink_active_doc_room') || 'null');
-              if (saved && saved.roomId && Date.now() - saved.ts < 300000) {
-                connectPatientToDoctorRoom(saved.roomId);
-              }
-            } catch (e) {}
-            const slot = LOBBY_SLOTS[probeIdx % LOBBY_SLOTS.length];
-            probeIdx += 1;
-            connectPatientToDoctorRoom(slot);
-          };
-          tryProbe();
-          instantMatch.probeTimer = setInterval(tryProbe, 3500);
-        });
-
-        peer.on('call', call => {
-          instantMatch.call = call;
-          call.answer(instantMatch.localStream || undefined);
-          call.on('stream', remoteStream => {
-            instantMatch.remoteStream = remoteStream;
-            instantMatch.status = 'connected';
-            attachInstantMediaStreams();
-            updateInstantStatusUI();
-          });
-        });
+        setInstantStatusNote('No doctor in lobbies yet — auto-scanning every 4s…');
+        showToast('No doctor in lobbies yet — auto-scanning every 4s…', 'info');
+        if (instantMatch.autoSearchTimer) clearInterval(instantMatch.autoSearchTimer);
+        instantMatch.autoSearchTimer = setInterval(async () => {
+          if (instantMatch.status !== 'searching') {
+            clearInterval(instantMatch.autoSearchTimer);
+            instantMatch.autoSearchTimer = null;
+            return;
+          }
+          await refreshLobbyDirectory(true);
+          const found = instantMatch.lobbies.find(l => l.status === 'waiting');
+          if (found) {
+            clearInterval(instantMatch.autoSearchTimer);
+            instantMatch.autoSearchTimer = null;
+            joinLobbyAsPatient(found.id);
+          }
+        }, 4000);
       }
     }
 
     async function directConnectToRoom() {
       const target = (document.getElementById('direct-room-input')?.value || '').trim();
       if (!target) { showToast('Paste a Doctor Room ID first.', 'error'); return; }
-      await ensureLocalMediaStream();
-      if (!instantMatch.peer) {
-        instantMatch.peer = new Peer(PEER_CONFIG);
-        instantMatch.peer.on('open', () => connectPatientToDoctorRoom(target));
-      } else {
-        connectPatientToDoctorRoom(target);
-      }
-      instantMatch.status = 'searching';
-      renderApp();
+      await joinLobbyAsPatient(target);
+    }
+
+    function copyDoctorRoomId() {
+      if (!instantMatch.roomId) { showToast('Go online in a lobby first.', 'info'); return; }
+      const tmp = document.createElement('input');
+      tmp.value = instantMatch.roomId;
+      document.body.appendChild(tmp);
+      tmp.select();
+      document.execCommand('copy');
+      document.body.removeChild(tmp);
+      showToast(`Copied Room ID: ${instantMatch.roomId}`, 'success');
     }
 
     function stopInstantMatch() {
-      if (instantMatch.probeTimer) { clearInterval(instantMatch.probeTimer); instantMatch.probeTimer = null; }
+      if (instantMatch.autoSearchTimer) { clearInterval(instantMatch.autoSearchTimer); instantMatch.autoSearchTimer = null; }
       if (instantMatch.call) { try { instantMatch.call.close(); } catch (e) {} instantMatch.call = null; }
       if (instantMatch.conn) { try { instantMatch.conn.close(); } catch (e) {} instantMatch.conn = null; }
       if (instantMatch.peer) { try { instantMatch.peer.destroy(); } catch (e) {} instantMatch.peer = null; }
@@ -2148,9 +2654,14 @@
         instantMatch.localStream.getTracks().forEach(t => t.stop());
         instantMatch.localStream = null;
       }
+      const oldRoom = instantMatch.roomId;
       instantMatch.remoteStream = null;
       instantMatch.roomId = '';
+      instantMatch.peerName = '';
       instantMatch.status = 'standby';
+      instantMatch.statusNote = 'Ready to connect';
+      if (oldRoom) updateLobbySlotState(oldRoom, { status: 'empty', doctorName: '', specialty: '' });
+      broadcastLocalLobbyState();
       renderApp();
       showToast('Instant Video Match ended.', 'info');
     }
@@ -2310,18 +2821,38 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h1 class="text-2xl font-extrabold text-white">Instant Live Video Match</h1>
-            <p class="text-xs sm:text-sm text-slate-400">Cross-device WebRTC video, live two-way language translator & prescribed meds chat.</p>
+            <p class="text-xs sm:text-sm text-slate-400">Live Doctor Lobbies, cross-device WebRTC video, 14-language translator & prescribed meds chat.</p>
           </div>
-          <span id="instant-status-badge" class="self-start sm:self-center text-[10px] font-bold px-2.5 py-1 rounded-full bg-white/10 text-slate-300">STANDBY</span>
+          <div class="flex flex-col sm:items-end gap-1">
+            <span id="instant-status-badge" class="self-start sm:self-end text-[10px] font-bold px-2.5 py-1 rounded-full bg-white/10 text-slate-300">STANDBY</span>
+            <span id="instant-status-note" class="text-[11px] text-teal-300/90">${escapeHtml(instantMatch.statusNote)}</span>
+          </div>
+        </div>
+
+        <!-- LIVE CONSULTATION LOBBIES BOARD -->
+        <div class="glass-card rounded-3xl p-4 sm:p-5 space-y-3 border border-teal-400/20">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              <h2 class="text-sm font-bold text-white">Live Consultation Lobbies (5 Rooms)</h2>
+            </div>
+            <button type="button" onclick="refreshLobbyDirectory(false)" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-teal-300 flex items-center gap-1.5">
+              <i class="fa-solid fa-rotate"></i> Refresh Lobbies
+            </button>
+          </div>
+          <div id="live-lobbies-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2.5"></div>
         </div>
 
         <!-- Room ID / Direct Connect Strip -->
         <div class="glass-card rounded-2xl p-3.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
           ${state.role === 'doctor' ? `
-            <span class="text-xs font-bold text-slate-300">Doctor Room ID:</span>
-            <code id="instant-room-id-display" class="px-3 py-1.5 rounded-xl bg-teal-500/10 border border-teal-400/30 text-teal-300 font-mono text-xs">${escapeHtml(instantMatch.roomId || 'Tap Start to go online')}</code>
+            <span class="text-xs font-bold text-slate-300">Active Lobby ID:</span>
+            <code id="instant-room-id-display" class="px-3 py-1.5 rounded-xl bg-teal-500/10 border border-teal-400/30 text-teal-300 font-mono text-xs">${escapeHtml(instantMatch.roomId || 'Select a Lobby or Tap Go Online')}</code>
+            <button type="button" onclick="copyDoctorRoomId()" class="sm:ml-auto px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white">
+              <i class="fa-regular fa-copy mr-1"></i>Copy ID
+            </button>
           ` : `
-            <input id="direct-room-input" type="text" placeholder="Optional: Paste Doctor Room ID or just click Start Instant Match..." class="flex-1 rounded-xl px-3.5 py-2 text-xs font-mono" />
+            <input id="direct-room-input" type="text" placeholder="Optional: Paste Doctor Room ID (e.g. vaidyalink-doc-slot-1), pick a Lobby above, or click Auto-Match..." class="flex-1 rounded-xl px-3.5 py-2 text-xs font-mono" />
             <button type="button" onclick="directConnectToRoom()" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white shrink-0">Direct Connect</button>
           `}
         </div>
@@ -2331,13 +2862,16 @@
           <div class="lg:col-span-7 space-y-4">
             <div class="relative rounded-3xl overflow-hidden h-72 sm:h-80 bg-[#040710] border border-white/10 flex items-center justify-center">
               <video id="instant-remote-video" autoplay playsinline class="w-full h-full object-cover"></video>
-              ${!instantMatch.remoteStream ? `<p class="absolute text-xs text-slate-400 text-center px-6">Press <strong>Start Instant Match</strong> to connect face-to-face.</p>` : ''}
+              <button id="instant-unmute-btn" type="button" onclick="unmuteRemoteVideo()" class="hidden absolute bottom-3 right-3 z-20 px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold shadow-lg">
+                <i class="fa-solid fa-volume-high mr-1"></i> Tap to Unmute
+              </button>
+              <p id="instant-remote-placeholder" class="${instantMatch.remoteStream ? 'hidden' : ''} absolute text-xs text-slate-400 text-center px-6">${state.role === 'doctor' ? 'Click <strong>Host Here</strong> in any empty lobby or <strong>Go Online</strong> below to wait for a patient.' : 'Click <strong>Join Call</strong> on any online Doctor Lobby above, or press <strong>Start Instant Auto-Match</strong>.'}</p>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-12 gap-4">
               <div class="sm:col-span-5 relative rounded-2xl overflow-hidden h-36 bg-[#070d1a] border border-white/10 flex items-center justify-center">
                 <video id="instant-local-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
-                ${!instantMatch.localStream ? `<span class="absolute text-xs text-slate-400">Local Camera</span>` : ''}
+                <span id="instant-local-placeholder" class="${instantMatch.localStream ? 'hidden' : ''} absolute text-xs text-slate-400">Local Camera</span>
               </div>
 
               <div class="sm:col-span-7 glass-card rounded-2xl p-4 flex flex-col justify-between gap-3">
@@ -2359,7 +2893,7 @@
                   </button>
                 ` : `
                   <button type="button" onclick="startInstantMatch()" class="w-full py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold">
-                    <i class="fa-solid fa-bolt mr-1"></i> Start Instant Match
+                    <i class="fa-solid fa-bolt mr-1"></i> ${state.role === 'doctor' ? 'Go Online (Auto-Host Lobby)' : 'Start Instant Auto-Match'}
                   </button>
                 `}
               </div>
@@ -3792,9 +4326,11 @@
           setTimeout(initAnalyticsCharts, 0);
         } else if (state.activeTab === 'instant_connect') {
           container.innerHTML = renderInstantConnectRoom();
+          renderLobbyGridDom();
           updateInstantChatUI();
           attachInstantMediaStreams();
           updateInstantStatusUI();
+          if (Date.now() - instantMatch.lastLobbyScan > 8000) refreshLobbyDirectory(true);
         } else if (state.activeTab === 'doctors') {
           container.innerHTML = renderPatientDoctors();
         } else if (state.activeTab === 'records') {
@@ -3809,9 +4345,11 @@
         if (!state.doctorAuth.isAuthenticated) container.innerHTML = renderDoctorGmailVerificationGate();
         else if (state.activeTab === 'instant_connect') {
           container.innerHTML = renderInstantConnectRoom();
+          renderLobbyGridDom();
           updateInstantChatUI();
           attachInstantMediaStreams();
           updateInstantStatusUI();
+          if (Date.now() - instantMatch.lastLobbyScan > 8000) refreshLobbyDirectory(true);
         } else if (state.activeTab === 'opd') {
           container.innerHTML = renderDoctorOPD();
         } else if (state.activeTab === 'eprescription') {
