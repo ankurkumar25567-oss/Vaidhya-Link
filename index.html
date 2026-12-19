@@ -1865,6 +1865,7 @@
       joinRetryTimer: null,
       messages: [],
       lastLobbyScan: 0,
+      disconnectResetTimer: null,
       lobbies: LOBBY_SLOTS.map(s => ({
         id: s.id,
         label: s.label,
@@ -1876,11 +1877,13 @@
       }))
     };
 
-    // Release doctor lobby cleanly when closing tab
+    // Release lobby or notify peer cleanly when closing tab (both Doctor & Patient)
     window.addEventListener('beforeunload', () => {
-      if (state.role === 'doctor' && instantMatch.roomId && instantMatch.mqttClient && instantMatch.mqttConnected) {
+      if (instantMatch.roomId && instantMatch.mqttClient && instantMatch.mqttConnected) {
         try {
-          instantMatch.mqttClient.publish(`${MQTT_PREFIX}/lobbies/${instantMatch.roomId}`, '', { retain: true, qos: 0 });
+          if (state.role === 'doctor') {
+            instantMatch.mqttClient.publish(`${MQTT_PREFIX}/lobbies/${instantMatch.roomId}`, '', { retain: true, qos: 0 });
+          }
           instantMatch.mqttClient.publish(`${MQTT_PREFIX}/rooms/${instantMatch.roomId}`, JSON.stringify({
             type: 'leave',
             from: instantMatch.clientId
@@ -1894,7 +1897,7 @@
       let changed = false;
       const now = Date.now();
       instantMatch.lobbies.forEach(l => {
-        if (l.status !== 'empty' && l.hostId !== instantMatch.clientId && l.ts && (now - l.ts > 35000)) {
+        if (l.status !== 'empty' && l.hostId !== instantMatch.clientId && l.ts && (now - l.ts > 22000)) {
           l.status = 'empty';
           l.doctorName = '';
           l.specialty = '';
@@ -1904,7 +1907,7 @@
         }
       });
       if (changed && state.activeTab === 'instant_connect') renderLobbyGridDom();
-    }, 6000);
+    }, 5000);
 
     function setInstantStatusNote(note) {
       instantMatch.statusNote = note;
@@ -1914,8 +1917,93 @@
 
     function updateLobbySlotState(slotId, patch) {
       const slot = instantMatch.lobbies.find(l => l.id === slotId);
-      if (slot) Object.assign(slot, patch);
-      renderLobbyGridDom();
+      if (!slot) return;
+      Object.assign(slot, patch);
+      if (state.activeTab === 'instant_connect') renderLobbyGridDom();
+    }
+
+    function createFallbackMediaStream() {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 320;
+        canvas.height = 240;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#0b1324';
+        ctx.fillRect(0, 0, 320, 240);
+        ctx.fillStyle = '#2dd4bf';
+        ctx.font = 'bold 16px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('VaidyaLink Audio / Chat Mode', 160, 120);
+        return canvas.captureStream(5);
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function ensureLocalMediaStream(forceNew = false) {
+      const hasLiveVideo = instantMatch.localStream &&
+        instantMatch.localStream.getVideoTracks().some(t => t.readyState === 'live');
+      const hasLiveAny = instantMatch.localStream &&
+        instantMatch.localStream.getTracks().some(t => t.readyState === 'live');
+
+      if (!forceNew && hasLiveVideo) {
+        attachInstantMediaStreams();
+        return instantMatch.localStream;
+      }
+      if (instantMatch.localStream && (forceNew || !hasLiveAny || !hasLiveVideo)) {
+        instantMatch.localStream.getTracks().forEach(t => t.stop());
+        instantMatch.localStream = null;
+      }
+
+      // Try front selfie camera + audio first, then generic video+audio, then video-only, then audio-only
+      const attempts = [
+        { video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: { echoCancellation: true, noiseSuppression: true } },
+        { video: true, audio: true },
+        { video: { facingMode: 'user' }, audio: false },
+        { video: true, audio: false },
+        { video: false, audio: true }
+      ];
+
+      for (const constraints of attempts) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia(constraints);
+          stream.getAudioTracks().forEach(t => { t.enabled = instantMatch.micEnabled; });
+          stream.getVideoTracks().forEach(t => { t.enabled = instantMatch.camEnabled; });
+          instantMatch.localStream = stream;
+          attachInstantMediaStreams();
+          if (!constraints.audio && constraints.video) {
+            showToast('Camera active (no microphone detected on this device).', 'info');
+          } else if (!constraints.video && constraints.audio) {
+            showToast('Camera unavailable — connected with microphone & chat.', 'info');
+          }
+          return instantMatch.localStream;
+        } catch (err) {
+          // Try next constraint fallback
+        }
+      }
+
+      instantMatch.localStream = createFallbackMediaStream();
+      attachInstantMediaStreams();
+      showToast('Camera/Mic blocked or unavailable — tap Retry Cam or use live chat.', 'info');
+      return instantMatch.localStream;
+    }
+
+    async function retryLocalCamera() {
+      const stream = await ensureLocalMediaStream(true);
+      attachInstantMediaStreams();
+      if (instantMatch.pc && stream) {
+        const newVideoTrack = stream.getVideoTracks()[0];
+        const newAudioTrack = stream.getAudioTracks()[0];
+        instantMatch.pc.getSenders().forEach(sender => {
+          if (sender.track && sender.track.kind === 'video' && newVideoTrack) {
+            sender.replaceTrack(newVideoTrack).catch(() => {});
+          }
+          if (sender.track && sender.track.kind === 'audio' && newAudioTrack) {
+            sender.replaceTrack(newAudioTrack).catch(() => {});
+          }
+        });
+      }
+      showToast('Local camera refreshed!', 'success');
     }
 
     function renderLobbyGridDom() {
@@ -1969,42 +2057,6 @@
           </div>
         `;
       }).join('');
-    }
-
-    function createFallbackMediaStream() {
-      try {
-        const canvas = document.createElement('canvas');
-        canvas.width = 320;
-        canvas.height = 240;
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#0b1324';
-        ctx.fillRect(0, 0, 320, 240);
-        ctx.fillStyle = '#2dd4bf';
-        ctx.font = 'bold 16px Inter, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('VaidyaLink Audio / Chat Mode', 160, 120);
-        return canvas.captureStream(5);
-      } catch (e) {
-        return null;
-      }
-    }
-
-    async function ensureLocalMediaStream() {
-      if (instantMatch.localStream) return instantMatch.localStream;
-      try {
-        instantMatch.localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-        return instantMatch.localStream;
-      } catch (err) {
-        try {
-          instantMatch.localStream = await navigator.mediaDevices.getUserMedia({ video: false, audio: true });
-          showToast('Camera unavailable — connected with microphone & chat.', 'info');
-          return instantMatch.localStream;
-        } catch (err2) {
-          instantMatch.localStream = createFallbackMediaStream();
-          showToast('Camera/Mic unavailable — using chat & receive-video mode.', 'info');
-          return instantMatch.localStream;
-        }
-      }
     }
 
     function ensureMqttClient() {
@@ -2088,11 +2140,15 @@
       if (state.role !== 'doctor' || !instantMatch.roomId || !instantMatch.mqttClient || !instantMatch.mqttConnected) return;
       if (instantMatch.status !== 'waiting' && instantMatch.status !== 'connected') return;
 
+      // Only advertise 'busy' when WebRTC is genuinely live & connected; otherwise keep 'waiting' so patients aren't falsely blocked
+      const iceState = instantMatch.pc ? instantMatch.pc.iceConnectionState : 'none';
+      const isTrulyInCall = instantMatch.status === 'connected' && (iceState === 'connected' || iceState === 'completed');
+
       const payload = {
         slotId: instantMatch.roomId,
         doctorName: state.doctorProfile.name || 'Verified Doctor',
         specialty: state.doctorProfile.specialty || 'General Physician',
-        status: instantMatch.status === 'connected' ? 'busy' : 'waiting',
+        status: isTrulyInCall ? 'busy' : 'waiting',
         hostId: instantMatch.clientId,
         ts: Date.now()
       };
@@ -2101,10 +2157,15 @@
     }
 
     function createPeerConnection(roomId, targetPeerId) {
+      if (instantMatch.disconnectResetTimer) {
+        clearTimeout(instantMatch.disconnectResetTimer);
+        instantMatch.disconnectResetTimer = null;
+      }
       if (instantMatch.pc) {
         try { instantMatch.pc.close(); } catch (e) {}
       }
       instantMatch.pendingIce = [];
+      instantMatch.remoteStream = new MediaStream();
       const pc = new RTCPeerConnection(RTC_CONFIG);
       instantMatch.pc = pc;
 
@@ -2124,12 +2185,23 @@
       };
 
       pc.ontrack = ev => {
-        const remoteStream = (ev.streams && ev.streams[0]) || new MediaStream([ev.track]);
-        instantMatch.remoteStream = remoteStream;
+        if (!instantMatch.remoteStream) instantMatch.remoteStream = new MediaStream();
+        if (ev.streams && ev.streams[0]) {
+          ev.streams[0].getTracks().forEach(tr => {
+            if (!instantMatch.remoteStream.getTracks().some(existing => existing.id === tr.id)) {
+              instantMatch.remoteStream.addTrack(tr);
+            }
+          });
+        } else if (ev.track) {
+          if (!instantMatch.remoteStream.getTracks().some(existing => existing.id === ev.track.id)) {
+            instantMatch.remoteStream.addTrack(ev.track);
+          }
+        }
         instantMatch.status = 'connected';
         setInstantStatusNote(`Live Video & 14-Language Chat Connected${instantMatch.peerName ? ' • ' + instantMatch.peerName : ''}`);
         attachInstantMediaStreams();
         updateInstantStatusUI();
+        if (state.role === 'doctor') publishDoctorLobbyHeartbeat();
       };
 
       pc.oniceconnectionstatechange = () => {
@@ -2137,12 +2209,39 @@
         if (st === 'checking') {
           setInstantStatusNote('Negotiating cross-network video stream…');
         } else if (st === 'connected' || st === 'completed') {
+          if (instantMatch.disconnectResetTimer) {
+            clearTimeout(instantMatch.disconnectResetTimer);
+            instantMatch.disconnectResetTimer = null;
+          }
+          instantMatch.status = 'connected';
           setInstantStatusNote(`Live Video & 14-Language Chat Connected${instantMatch.peerName ? ' • ' + instantMatch.peerName : ''}`);
-        } else if (st === 'failed') {
-          setInstantStatusNote('Retrying video relay (14-Language Chat is LIVE)…');
-          try { pc.restartIce(); } catch (e) {}
-        } else if (st === 'disconnected') {
-          setInstantStatusNote('Reconnecting video stream…');
+          if (state.role === 'doctor') publishDoctorLobbyHeartbeat();
+          attachInstantMediaStreams();
+          updateInstantStatusUI();
+        } else if (st === 'failed' || st === 'disconnected' || st === 'closed') {
+          if (st === 'failed') {
+            setInstantStatusNote('Retrying video relay (14-Language Chat is LIVE)…');
+            try { pc.restartIce(); } catch (e) {}
+          } else {
+            setInstantStatusNote('Connection interrupted — checking peer…');
+          }
+          // If Doctor's call stays dropped for 5s, automatically reopen the lobby instead of staying stuck on "Doctor Busy"
+          if (state.role === 'doctor') {
+            if (instantMatch.disconnectResetTimer) clearTimeout(instantMatch.disconnectResetTimer);
+            instantMatch.disconnectResetTimer = setTimeout(() => {
+              if (instantMatch.pc && (instantMatch.pc.iceConnectionState === 'disconnected' || instantMatch.pc.iceConnectionState === 'failed' || instantMatch.pc.iceConnectionState === 'closed')) {
+                try { instantMatch.pc.close(); } catch (e) {}
+                instantMatch.pc = null;
+                instantMatch.remoteStream = null;
+                instantMatch.peerId = '';
+                instantMatch.peerName = '';
+                instantMatch.status = 'waiting';
+                setInstantStatusNote('Lobby reopened • Ready for next patient');
+                publishDoctorLobbyHeartbeat();
+                renderApp();
+              }
+            }, 5000);
+          }
         }
       };
 
@@ -2209,11 +2308,16 @@
 
       // Doctor receives Patient JOIN -> Doctor sends WebRTC Offer
       if (msg.type === 'join' && state.role === 'doctor') {
+        const currentIce = instantMatch.pc ? instantMatch.pc.iceConnectionState : 'none';
+        // Ignore duplicate join from the exact same peer if already live
+        if (instantMatch.peerId === msg.from && (currentIce === 'connected' || currentIce === 'completed')) {
+          return;
+        }
         instantMatch.peerId = msg.from;
         instantMatch.peerName = msg.name || 'Patient';
-        instantMatch.status = 'connected';
         setInstantStatusNote(`${instantMatch.peerName} joined — starting video…`);
-        publishDoctorLobbyHeartbeat();
+        await ensureLocalMediaStream();
+        attachInstantMediaStreams();
         updateInstantStatusUI();
 
         try {
@@ -2321,24 +2425,44 @@
       const remotePh = document.getElementById('instant-remote-placeholder');
 
       if (localVid && instantMatch.localStream) {
+        const hasVideo = instantMatch.localStream.getVideoTracks().some(t => t.readyState === 'live');
+        localVid.muted = true;
+        localVid.defaultMuted = true;
+        localVid.setAttribute('muted', '');
+        localVid.playsInline = true;
+        localVid.setAttribute('playsinline', '');
+        localVid.autoplay = true;
         if (localVid.srcObject !== instantMatch.localStream) {
           localVid.srcObject = instantMatch.localStream;
         }
-        localVid.play().catch(() => {});
-        if (localPh) localPh.classList.add('hidden');
+        if (hasVideo) {
+          localVid.onloadedmetadata = () => localVid.play().catch(() => {});
+          localVid.play().catch(() => {});
+          if (localPh) localPh.classList.add('hidden');
+        } else if (localPh) {
+          localPh.classList.remove('hidden');
+          localPh.textContent = 'Camera Off / Audio Only';
+        }
       }
 
-      if (remoteVid && instantMatch.remoteStream) {
+      if (remoteVid && instantMatch.remoteStream && instantMatch.remoteStream.getTracks().length > 0) {
+        remoteVid.playsInline = true;
+        remoteVid.setAttribute('playsinline', '');
+        remoteVid.autoplay = true;
         if (remoteVid.srcObject !== instantMatch.remoteStream) {
           remoteVid.srcObject = instantMatch.remoteStream;
         }
         remoteVid.muted = false;
-        remoteVid.play().catch(() => {
-          remoteVid.muted = true;
-          remoteVid.play().catch(() => {});
-          const unmuteBtn = document.getElementById('instant-unmute-btn');
-          if (unmuteBtn) unmuteBtn.classList.remove('hidden');
-        });
+        const tryPlayRemote = () => {
+          remoteVid.play().catch(() => {
+            remoteVid.muted = true;
+            remoteVid.play().catch(() => {});
+            const unmuteBtn = document.getElementById('instant-unmute-btn');
+            if (unmuteBtn) unmuteBtn.classList.remove('hidden');
+          });
+        };
+        remoteVid.onloadedmetadata = tryPlayRemote;
+        tryPlayRemote();
         if (remotePh) remotePh.classList.add('hidden');
       }
     }
@@ -2396,7 +2520,7 @@
 
         publishDoctorLobbyHeartbeat();
         if (instantMatch.heartbeatTimer) clearInterval(instantMatch.heartbeatTimer);
-        instantMatch.heartbeatTimer = setInterval(publishDoctorLobbyHeartbeat, 10000);
+        instantMatch.heartbeatTimer = setInterval(publishDoctorLobbyHeartbeat, 7000);
 
         setInstantStatusNote(`LIVE in ${chosen.label} (${chosen.id}) • Visible on all devices`);
         renderApp();
@@ -2411,11 +2535,12 @@
       if (!roomId) return;
       instantMatch.status = 'searching';
       instantMatch.roomId = roomId;
-      setInstantStatusNote(`Connecting to ${roomId} across cloud relay…`);
+      setInstantStatusNote(`Starting local camera & connecting to ${roomId}…`);
       renderApp();
 
       try {
         await ensureLocalMediaStream();
+        renderApp();
         attachInstantMediaStreams();
         const client = await ensureMqttClient();
 
@@ -2777,48 +2902,47 @@
 
             <div class="grid grid-cols-1 sm:grid-cols-12 gap-4">
               <div class="sm:col-span-5 relative rounded-2xl overflow-hidden h-36 bg-[#070d1a] border border-white/10 flex items-center justify-center">
-                <video id="instant-local-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+                <video id="instant-local-video" autoplay playsinline muted class="w-full h-full object-cover scale-x-[-1]"></video>
                 <span id="instant-local-placeholder" class="${instantMatch.localStream ? 'hidden' : ''} absolute text-xs text-slate-400">Local Camera</span>
+                <button type="button" onclick="retryLocalCamera()" class="absolute bottom-2 right-2 z-10 px-2.5 py-1 rounded-lg bg-slate-950/80 hover:bg-slate-900 border border-white/15 text-[10px] font-bold text-teal-300">
+                  <i class="fa-solid fa-camera-rotate mr-1"></i>Retry Cam
+                </button>
               </div>
 
               <div class="sm:col-span-7 glass-card rounded-2xl p-4 flex flex-col justify-between gap-3">
-                <div class="flex items-center justify-between">
-                  <span class="text-xs font-bold text-white">Controls</span>
-                  <div class="flex gap-2">
-                    <button type="button" onclick="toggleInstantMic()" class="w-9 h-9 rounded-full ${instantMatch.micEnabled ? 'bg-white/10 text-white' : 'bg-rose-500/25 text-rose-300'} flex items-center justify-center text-xs" aria-label="Toggle Mic">
-                      <i class="fa-solid ${instantMatch.micEnabled ? 'fa-microphone' : 'fa-microphone-slash'}"></i>
+                <div class="flex flex-wrap gap-2">
+                  ${!isLive ? `
+                    <button type="button" onclick="startInstantMatch()" class="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-teal-400 to-emerald-400 hover:from-teal-300 hover:to-emerald-300 text-slate-950 text-xs font-extrabold shadow-md">
+                      <i class="fa-solid fa-bolt mr-1"></i>${state.role === 'doctor' ? 'Go Online (Auto-Host Lobby)' : 'Start Instant Auto-Match'}
                     </button>
-                    <button type="button" onclick="toggleInstantCam()" class="w-9 h-9 rounded-full ${instantMatch.camEnabled ? 'bg-white/10 text-white' : 'bg-rose-500/25 text-rose-300'} flex items-center justify-center text-xs" aria-label="Toggle Camera">
-                      <i class="fa-solid ${instantMatch.camEnabled ? 'fa-video' : 'fa-video-slash'}"></i>
+                  ` : `
+                    <button type="button" onclick="stopInstantMatch()" class="flex-1 py-2.5 px-4 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-extrabold shadow-md">
+                      <i class="fa-solid fa-phone-slash mr-1"></i>End Match / Leave Lobby
                     </button>
-                  </div>
+                  `}
                 </div>
-
-                ${isLive ? `
-                  <button type="button" onclick="stopInstantMatch()" class="w-full py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-extrabold">
-                    <i class="fa-solid fa-phone-slash mr-1"></i> End Match / Stop
+                <div class="grid grid-cols-2 gap-2">
+                  <button type="button" onclick="toggleInstantMic()" class="py-2 rounded-xl border text-xs font-bold ${instantMatch.micEnabled ? 'bg-white/10 border-white/15 text-white' : 'bg-rose-500/20 border-rose-400/35 text-rose-200'}">
+                    <i class="fa-solid ${instantMatch.micEnabled ? 'fa-microphone' : 'fa-microphone-slash'} mr-1"></i>${instantMatch.micEnabled ? 'Mic On' : 'Mic Muted'}
                   </button>
-                ` : `
-                  <button type="button" onclick="startInstantMatch()" class="w-full py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold">
-                    <i class="fa-solid fa-bolt mr-1"></i> ${state.role === 'doctor' ? 'Go Online (Auto-Host Lobby)' : 'Start Instant Auto-Match'}
+                  <button type="button" onclick="toggleInstantCam()" class="py-2 rounded-xl border text-xs font-bold ${instantMatch.camEnabled ? 'bg-white/10 border-white/15 text-white' : 'bg-rose-500/20 border-rose-400/35 text-rose-200'}">
+                    <i class="fa-solid ${instantMatch.camEnabled ? 'fa-video' : 'fa-video-slash'} mr-1"></i>${instantMatch.camEnabled ? 'Cam On' : 'Cam Off'}
                   </button>
-                `}
+                </div>
               </div>
             </div>
           </div>
 
-          <!-- Right: Live Interpreter Chat -->
-          <div class="lg:col-span-5 glass-card rounded-3xl p-4 flex flex-col h-[460px] gap-3">
+          <!-- Right: Live 14-Language Translator Chat + Prescribed Meds -->
+          <div class="lg:col-span-5 glass-card rounded-3xl p-4 flex flex-col h-[500px] gap-3">
             <div class="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
-              <span class="text-xs font-bold text-white"><i class="fa-solid fa-language text-teal-400 mr-1.5"></i>Live Interpreter Chat</span>
-              <div class="flex items-center gap-1.5">
-                <button type="button" onclick="shareMedsToInstantChat()" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-emerald-200 text-[10px] font-bold">
-                  <i class="fa-solid fa-pills mr-1"></i>Send Meds
-                </button>
-                <button type="button" onclick="state.liveTranslator.enabled=!state.liveTranslator.enabled; renderApp();" class="px-2 py-1 rounded-lg text-[10px] font-bold ${state.liveTranslator.enabled ? 'bg-teal-500/20 text-teal-300 border border-teal-400/30' : 'bg-white/10 text-slate-400'}">
-                  ${state.liveTranslator.enabled ? 'ON' : 'OFF'}
-                </button>
+              <div>
+                <h2 class="text-sm font-bold text-white"><i class="fa-solid fa-language text-teal-400 mr-1.5"></i>Live 14-Language Chat</h2>
+                <p class="text-[10px] text-slate-400">Real-time Doctor ↔ Patient translation</p>
               </div>
+              <button type="button" onclick="shareMedsToInstantChat()" class="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-emerald-200 text-[11px] font-bold">
+                <i class="fa-solid fa-pills mr-1"></i>Send Meds
+              </button>
             </div>
 
             <div class="grid grid-cols-2 gap-2">
@@ -4236,6 +4360,7 @@
           renderLobbyGridDom();
           updateInstantChatUI();
           attachInstantMediaStreams();
+          setTimeout(attachInstantMediaStreams, 120);
           updateInstantStatusUI();
           if (Date.now() - instantMatch.lastLobbyScan > 8000) refreshLobbyDirectory(true);
         } else if (state.activeTab === 'doctors') {
@@ -4255,6 +4380,7 @@
           renderLobbyGridDom();
           updateInstantChatUI();
           attachInstantMediaStreams();
+          setTimeout(attachInstantMediaStreams, 120);
           updateInstantStatusUI();
           if (Date.now() - instantMatch.lastLobbyScan > 8000) refreshLobbyDirectory(true);
         } else if (state.activeTab === 'opd') {
