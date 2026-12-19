@@ -2010,15 +2010,6 @@
       }
     }
 
-    function publishRoomSignal(roomId, payload) {
-      if (!roomId || !instantMatch.mqttClient || !instantMatch.mqttConnected) return;
-      instantMatch.mqttClient.publish(
-        `${MQTT_NS}/room/${roomId}`,
-        JSON.stringify({ ...payload, from: instantMatch.clientId, ts: Date.now() }),
-        { qos: 0 }
-      );
-    }
-
     async function ensureLocalMediaStream(forceRestart = false) {
       if (!forceRestart && instantMatch.localStream) {
         const liveV = instantMatch.localStream.getVideoTracks().some(t => t.readyState === 'live');
@@ -3021,6 +3012,162 @@
       }
     }
 
+    function shareLatestMedsToTeleconsult() {
+      const rx = state.prescriptions[0];
+      if (!rx) {
+        showToast('No E-Prescription available yet.', 'info');
+        return;
+      }
+      const text = `PRESCRIBED MEDS (${rx.id} • ${rx.diagnosis}): ${rx.medicines.map(m => `${m.name} ${m.dosage} [${m.freq}, ${m.duration}]`).join('; ')}`;
+      state.teleconsultMessages.push({
+        sender: rx.doctorName || 'VaidyaLink Rx',
+        role: 'doctor',
+        text,
+        translated: '',
+        isRx: true,
+        rxData: rx,
+        time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+      });
+      renderTeleconsultMessages();
+      showToast('Prescribed meds shared into Teleconsult chat!', 'success');
+    }
+
+    // =========================================================================
+    // 9. RECORDS & E-PRESCRIPTIONS + NEARBY GPS MEDICAL STORES
+    // =========================================================================
+    function renderPatientRecords() {
+      return `
+        <div class="space-y-6 animate-view-enter">
+          <div>
+            <h1 class="text-2xl font-extrabold text-white">Records &amp; Digital E-Prescriptions</h1>
+            <p class="text-xs text-slate-400 mt-0.5">Encrypted, local-first prescription locker synced directly from Doctor consultations.</p>
+          </div>
+
+          <div class="space-y-4">
+            ${state.prescriptions.length ? state.prescriptions.map(rx => `
+              <article class="glass-card rounded-3xl p-5 sm:p-6 space-y-4 border border-teal-400/20">
+                <div class="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 pb-3">
+                  <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-teal-500/15 text-teal-300 border border-teal-400/30">${escapeHtml(rx.id)}</span>
+                      <h3 class="text-base font-bold text-white">${escapeHtml(rx.diagnosis)}</h3>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-1">${escapeHtml(rx.doctorName)} • ${escapeHtml(rx.hospital)} • ${escapeHtml(rx.date)}</p>
+                  </div>
+                  <button type="button" onclick="window.print()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-slate-200">
+                    <i class="fa-solid fa-print mr-1"></i> Print Rx
+                  </button>
+                </div>
+
+                <div class="space-y-2">
+                  ${(rx.medicines || []).map(m => `
+                    <div class="p-3 rounded-2xl bg-white/5 border border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <strong class="text-white"><i class="fa-solid fa-capsules text-emerald-400 mr-1.5"></i>${escapeHtml(m.name)} (${escapeHtml(m.dosage)})</strong>
+                      <span class="text-teal-300 font-mono">${escapeHtml(m.freq)} • ${escapeHtml(m.duration)}</span>
+                    </div>
+                  `).join('')}
+                </div>
+
+                ${rx.advice ? `<p class="text-xs text-slate-300 bg-teal-500/10 border border-teal-400/20 rounded-xl p-3"><strong class="text-teal-300">Clinical Advice:</strong> ${escapeHtml(rx.advice)}</p>` : ''}
+
+                ${rx.signatureDataUrl ? `
+                  <div class="pt-2 flex items-center justify-between gap-3">
+                    <span class="text-[11px] text-slate-400">Verified Clinician Signature:</span>
+                    <img src="${rx.signatureDataUrl}" alt="Doctor signature" class="h-12 bg-white rounded-xl px-3 py-1 border border-white/20" />
+                  </div>
+                ` : ''}
+              </article>
+            `).join('') : '<div class="glass-card rounded-3xl p-8 text-center text-xs text-slate-400">No E-Prescriptions stored yet.</div>'}
+          </div>
+        </div>
+      `;
+    }
+
+    function detectPharmacyLocation() {
+      if (!navigator.geolocation) {
+        showToast('GPS geolocation not supported by this browser.', 'error');
+        return;
+      }
+      showToast('Locating nearby medical stores...', 'info');
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          state.userCoords.lat = Number(pos.coords.latitude.toFixed(5));
+          state.userCoords.lng = Number(pos.coords.longitude.toFixed(5));
+          state.userCoords.city = 'Your GPS Location';
+          showToast('Updated GPS map to your live location!', 'success');
+          renderApp();
+        },
+        () => showToast('Location permission denied — showing Varanasi stores.', 'info'),
+        { timeout: 6000 }
+      );
+    }
+
+    function renderNearbyPharmacies() {
+      const { lat, lng, city } = state.userCoords;
+      const mapUrl = `https://maps.google.com/maps?q=medical+store+pharmacy+near+${lat},${lng}&z=14&output=embed`;
+      const stores = [
+        { name: 'Kashi Jan Aushadhi Kendra', dist: '0.6 km', open: 'Open 24×7', rating: '4.8', phone: '+91 98390 11220' },
+        { name: 'Apollo Pharmacy — Lanka Gate', dist: '1.1 km', open: 'Open till 11 PM', rating: '4.7', phone: '+91 98390 44551' },
+        { name: 'Surya Medicos & Surgical', dist: '1.5 km', open: 'Open 24×7', rating: '4.9', phone: '+91 98390 77882' }
+      ];
+      return `
+        <div class="space-y-6 animate-view-enter">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h1 class="text-2xl font-extrabold text-white">Nearby GPS Medical Stores</h1>
+              <p class="text-xs text-slate-400 mt-0.5">Live pharmacy map &amp; directions around ${escapeHtml(city)} (${lat}, ${lng}).</p>
+            </div>
+            <button type="button" onclick="detectPharmacyLocation()" class="px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5">
+              <i class="fa-solid fa-location-crosshairs"></i> Use My Live GPS
+            </button>
+          </div>
+
+          <section class="glass-card rounded-3xl overflow-hidden border border-teal-400/20">
+            <iframe title="Nearby Medical Stores Map" src="${mapUrl}" class="w-full h-72 sm:h-80 border-0" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+          </section>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            ${stores.map(st => `
+              <div class="glass-card rounded-2xl p-4 space-y-2.5">
+                <div class="flex items-start justify-between gap-2">
+                  <h3 class="text-sm font-bold text-white">${escapeHtml(st.name)}</h3>
+                  <span class="text-[11px] font-bold text-amber-300"><i class="fa-solid fa-star mr-0.5"></i>${st.rating}</span>
+                </div>
+                <p class="text-xs text-emerald-300">${st.open} • <span class="text-slate-400">${st.dist}</span></p>
+                <div class="flex gap-2 pt-1">
+                  <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(st.name + ' ' + city)}" class="flex-1 py-2 rounded-xl bg-teal-500/20 hover:bg-teal-500/30 border border-teal-400/35 text-teal-200 text-xs font-bold text-center">Directions ↗</a>
+                  <a href="tel:${st.phone.replace(/\s+/g, '')}" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white"><i class="fa-solid fa-phone"></i></a>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 10. VITALS-AWARE AI HEALTH ASSISTANT & TRIAGE
+    // =========================================================================
+    function getSavedAiKey() {
+      try {
+        return (localStorage.getItem(AI_KEY_STORAGE) || '').trim();
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function handleAiPillSecretTap() {
+      state.aiPillTapCount = (state.aiPillTapCount || 0) + 1;
+      clearTimeout(window._aiPillTapTimer);
+      if (state.aiPillTapCount >= 3) {
+        state.aiPillTapCount = 0;
+        state.aiKeyPanelOpen = !state.aiKeyPanelOpen;
+        renderApp();
+        return;
+      }
+      window._aiPillTapTimer = setTimeout(() => { state.aiPillTapCount = 0; }, 900);
+    }
+
     function savePrivateAiKey(e) {
       e.preventDefault();
       const val = (document.getElementById('private-ai-key-input')?.value || '').trim();
@@ -3039,6 +3186,19 @@
 
       const systemPrompt = `You are VaidyaLink's Vitals-Aware Clinical Triage Assistant for India. Patient vitals: ${vitalsSummary}. Respond strictly as compact JSON with keys: tier ("HOME_CARE" | "DOCTOR_CONSULT" | "URGENT_CARE"), title (short string), summary (2-3 sentences), remedies (array of 2-3 safe Indian home-care tips, never prescribe restricted Rx drugs), followUp (1 clarifying question), handover (1-sentence doctor summary).`;
 
+      const fetchWithTimeout = async (url, options, ms = 7000) => {
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const tId = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
+        try {
+          const resp = await fetch(url, ctrl ? { ...options, signal: ctrl.signal } : options);
+          if (tId) clearTimeout(tId);
+          return resp;
+        } catch (err) {
+          if (tId) clearTimeout(tId);
+          return null;
+        }
+      };
+
       // OpenRouter multi-model waterfall
       if (apiKey.startsWith('sk-or-')) {
         const models = [
@@ -3049,7 +3209,7 @@
         ];
         for (const model of models) {
           try {
-            const resp = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            const resp = await fetchWithTimeout('https://openrouter.ai/api/v1/chat/completions', {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
@@ -3065,8 +3225,8 @@
                 ],
                 temperature: 0.3
               })
-            });
-            if (!resp.ok) continue;
+            }, 6500);
+            if (!resp || !resp.ok) continue;
             const data = await resp.json();
             const raw = data?.choices?.[0]?.message?.content || '';
             const parsed = parseAiJsonOrText(raw, vitalsSummary);
@@ -3078,7 +3238,7 @@
       // Groq support
       if (apiKey.startsWith('gsk_')) {
         try {
-          const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          const resp = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
             body: JSON.stringify({
@@ -3086,8 +3246,8 @@
               messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: promptText }],
               temperature: 0.3
             })
-          });
-          if (resp.ok) {
+          }, 6500);
+          if (resp && resp.ok) {
             const data = await resp.json();
             const parsed = parseAiJsonOrText(data?.choices?.[0]?.message?.content || '', vitalsSummary);
             if (parsed) return { ...parsed, provider: 'Groq Llama 3.3' };
