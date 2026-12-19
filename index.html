@@ -1860,6 +1860,11 @@
       statusNote: 'Ready to connect across any device',
       micEnabled: true,
       camEnabled: true,
+      facingMode: 'user',
+      relayVideoActive: false,
+      relaySendTimer: null,
+      iceFallbackTimer: null,
+      lastRemoteFrameAt: 0,
       heartbeatTimer: null,
       autoSearchTimer: null,
       joinRetryTimer: null,
@@ -1968,10 +1973,11 @@
       }
 
       // Try front selfie camera + audio first, then generic video+audio, then video-only, then audio-only
+      const desiredFacing = instantMatch.facingMode || 'user';
       const attempts = [
-        { video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: { echoCancellation: true, noiseSuppression: true } },
+        { video: { facingMode: { ideal: desiredFacing }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: { echoCancellation: true, noiseSuppression: true } },
         { video: true, audio: true },
-        { video: { facingMode: 'user' }, audio: false },
+        { video: { facingMode: { ideal: desiredFacing } }, audio: false },
         { video: true, audio: false },
         { video: false, audio: true }
       ];
@@ -1999,6 +2005,11 @@
       attachInstantMediaStreams();
       showToast(`Camera unavailable (${lastErrName || 'blocked'}) — tap Retry Cam or allow browser camera permission.`, 'error');
       return instantMatch.localStream;
+    }
+
+    async function flipLocalCamera() {
+      instantMatch.facingMode = instantMatch.facingMode === 'user' ? 'environment' : 'user';
+      await retryLocalCamera();
     }
 
     async function retryLocalCamera() {
@@ -2153,9 +2164,13 @@
       if (state.role !== 'doctor' || !instantMatch.roomId || !instantMatch.mqttClient || !instantMatch.mqttConnected) return;
       if (instantMatch.status !== 'waiting' && instantMatch.status !== 'connected') return;
 
-      // Only advertise 'busy' when WebRTC is genuinely live & connected; otherwise keep 'waiting' so patients aren't falsely blocked
+      // Only advertise 'busy' when WebRTC or Cloud Video Relay is genuinely live; otherwise keep 'waiting'
       const iceState = instantMatch.pc ? instantMatch.pc.iceConnectionState : 'none';
-      const isTrulyInCall = instantMatch.status === 'connected' && (iceState === 'connected' || iceState === 'completed');
+      const isTrulyInCall = instantMatch.status === 'connected' && (
+        iceState === 'connected' ||
+        iceState === 'completed' ||
+        instantMatch.relayVideoActive
+      );
 
       const payload = {
         slotId: instantMatch.roomId,
@@ -2167,6 +2182,95 @@
       };
       instantMatch.mqttClient.publish(`${MQTT_PREFIX}/lobbies/${instantMatch.roomId}`, JSON.stringify(payload), { retain: true, qos: 0 });
       updateLobbySlotState(instantMatch.roomId, payload);
+    }
+
+    // Automatic Port-443 WSS Cloud Video Relay fallback when strict Wi-Fi / 4G NAT blocks WebRTC UDP/TURN
+    let relayCaptureCanvas = null;
+    function startCloudVideoRelay(roomId, targetPeerId) {
+      if (!roomId || !instantMatch.mqttClient || !instantMatch.mqttConnected) return;
+      if (instantMatch.relaySendTimer) return;
+      instantMatch.relayVideoActive = true;
+      if (!relayCaptureCanvas) {
+        relayCaptureCanvas = document.createElement('canvas');
+        relayCaptureCanvas.width = 320;
+        relayCaptureCanvas.height = 240;
+      }
+      setInstantStatusNote(`Live Video (Cloud Relay) & 14-Language Chat Connected${instantMatch.peerName ? ' • ' + instantMatch.peerName : ''}`);
+      updateInstantStatusUI();
+      if (state.role === 'doctor') publishDoctorLobbyHeartbeat();
+
+      instantMatch.relaySendTimer = setInterval(() => {
+        if (!instantMatch.roomId || !instantMatch.peerId || !instantMatch.mqttConnected) {
+          stopCloudVideoRelay();
+          return;
+        }
+        // If native WebRTC remote video is already rendering real frames, stop relay to save bandwidth
+        const remoteVid = document.getElementById('instant-remote-video');
+        const iceSt = instantMatch.pc ? instantMatch.pc.iceConnectionState : 'none';
+        if ((iceSt === 'connected' || iceSt === 'completed') && remoteVid && remoteVid.videoWidth > 0 && !remoteVid.paused) {
+          stopCloudVideoRelay();
+          return;
+        }
+        if (!instantMatch.camEnabled) return;
+        const localVid = document.getElementById('instant-local-video');
+        if (!localVid || localVid.readyState < 2 || localVid.videoWidth === 0) return;
+        try {
+          const ctx = relayCaptureCanvas.getContext('2d');
+          ctx.drawImage(localVid, 0, 0, relayCaptureCanvas.width, relayCaptureCanvas.height);
+          const dataUrl = relayCaptureCanvas.toDataURL('image/jpeg', 0.42);
+          if (dataUrl && dataUrl.length < 32000) {
+            publishRoomSignal(instantMatch.roomId, {
+              type: 'vframe',
+              to: targetPeerId || instantMatch.peerId,
+              img: dataUrl
+            });
+          }
+        } catch (e) {}
+      }, 220);
+    }
+
+    function stopCloudVideoRelay() {
+      if (instantMatch.relaySendTimer) {
+        clearInterval(instantMatch.relaySendTimer);
+        instantMatch.relaySendTimer = null;
+      }
+      instantMatch.relayVideoActive = false;
+    }
+
+    function renderRelayRemoteFrame(dataUrl) {
+      const canvas = document.getElementById('instant-remote-canvas');
+      const remoteVid = document.getElementById('instant-remote-video');
+      const remotePh = document.getElementById('instant-remote-placeholder');
+      if (!canvas) return;
+      // Only show relay canvas if native WebRTC video isn't actively painting frames
+      const nativePlaying = remoteVid && remoteVid.videoWidth > 0 && !remoteVid.paused &&
+        instantMatch.pc && (instantMatch.pc.iceConnectionState === 'connected' || instantMatch.pc.iceConnectionState === 'completed');
+      if (nativePlaying) {
+        canvas.classList.add('hidden');
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.classList.remove('hidden');
+        if (remotePh) remotePh.classList.add('hidden');
+      };
+      img.src = dataUrl;
+      instantMatch.lastRemoteFrameAt = Date.now();
+    }
+
+    function scheduleRelayFallback(roomId, targetPeerId) {
+      if (instantMatch.iceFallbackTimer) clearTimeout(instantMatch.iceFallbackTimer);
+      instantMatch.iceFallbackTimer = setTimeout(() => {
+        if (!instantMatch.roomId || !instantMatch.peerId) return;
+        const remoteVid = document.getElementById('instant-remote-video');
+        const iceSt = instantMatch.pc ? instantMatch.pc.iceConnectionState : 'none';
+        const hasNativeVideo = (iceSt === 'connected' || iceSt === 'completed') && remoteVid && remoteVid.videoWidth > 0;
+        if (!hasNativeVideo) {
+          startCloudVideoRelay(roomId, targetPeerId);
+        }
+      }, 3800);
     }
 
     function createPeerConnection(roomId, targetPeerId) {
@@ -2188,10 +2292,13 @@
 
       pc.onicecandidate = ev => {
         if (ev.candidate) {
+          const candObj = typeof ev.candidate.toJSON === 'function'
+            ? ev.candidate.toJSON()
+            : { candidate: ev.candidate.candidate, sdpMid: ev.candidate.sdpMid, sdpMLineIndex: ev.candidate.sdpMLineIndex };
           publishRoomSignal(roomId, {
             type: 'ice',
             to: targetPeerId,
-            candidate: ev.candidate
+            candidate: candObj
           });
         }
       };
@@ -2203,7 +2310,6 @@
         incomingTracks.forEach(tr => {
           if (!merged.some(x => x.id === tr.id)) merged.push(tr);
         });
-        // Create a fresh MediaStream reference so Chrome/Safari immediately bind newly arrived video tracks
         instantMatch.remoteStream = new MediaStream(merged);
 
         if (ev.track) {
@@ -2211,13 +2317,8 @@
             attachInstantMediaStreams();
           };
         }
-
-        instantMatch.status = 'connected';
-        setInstantStatusNote(`Live Video & 14-Language Chat Connected${instantMatch.peerName ? ' • ' + instantMatch.peerName : ''}`);
         attachInstantMediaStreams();
-        setTimeout(attachInstantMediaStreams, 180);
-        updateInstantStatusUI();
-        if (state.role === 'doctor') publishDoctorLobbyHeartbeat();
+        setTimeout(attachInstantMediaStreams, 200);
       };
 
       pc.oniceconnectionstatechange = () => {
@@ -2230,37 +2331,28 @@
             instantMatch.disconnectResetTimer = null;
           }
           instantMatch.status = 'connected';
-          setInstantStatusNote(`Live Video & 14-Language Chat Connected${instantMatch.peerName ? ' • ' + instantMatch.peerName : ''}`);
+          const relayCanvas = document.getElementById('instant-remote-canvas');
+          const remoteVid = document.getElementById('instant-remote-video');
+          if (remoteVid && remoteVid.videoWidth > 0 && relayCanvas) {
+            relayCanvas.classList.add('hidden');
+            stopCloudVideoRelay();
+          }
+          setInstantStatusNote(`Live WebRTC Video & 14-Language Chat Connected${instantMatch.peerName ? ' • ' + instantMatch.peerName : ''}`);
           if (state.role === 'doctor') publishDoctorLobbyHeartbeat();
           attachInstantMediaStreams();
           updateInstantStatusUI();
         } else if (st === 'failed' || st === 'disconnected' || st === 'closed') {
           if (st === 'failed') {
-            setInstantStatusNote('Network firewall slowed video — retrying relay (14-Language Chat is LIVE)…');
+            startCloudVideoRelay(roomId, targetPeerId);
             try { pc.restartIce(); } catch (e) {}
-          } else {
-            setInstantStatusNote('Connection interrupted — checking peer…');
-          }
-          // If Doctor's call stays dropped for 5s, automatically reopen the lobby instead of staying stuck on "Doctor Busy"
-          if (state.role === 'doctor') {
-            if (instantMatch.disconnectResetTimer) clearTimeout(instantMatch.disconnectResetTimer);
-            instantMatch.disconnectResetTimer = setTimeout(() => {
-              if (instantMatch.pc && (instantMatch.pc.iceConnectionState === 'disconnected' || instantMatch.pc.iceConnectionState === 'failed' || instantMatch.pc.iceConnectionState === 'closed')) {
-                try { instantMatch.pc.close(); } catch (e) {}
-                instantMatch.pc = null;
-                instantMatch.remoteStream = null;
-                instantMatch.peerId = '';
-                instantMatch.peerName = '';
-                instantMatch.status = 'waiting';
-                setInstantStatusNote('Lobby reopened • Ready for next patient');
-                publishDoctorLobbyHeartbeat();
-                renderApp();
-              }
-            }, 5000);
+          } else if (!instantMatch.relayVideoActive) {
+            setInstantStatusNote('Switching to Cloud Video Relay…');
+            startCloudVideoRelay(roomId, targetPeerId);
           }
         }
       };
 
+      scheduleRelayFallback(roomId, targetPeerId);
       return pc;
     }
 
@@ -2322,6 +2414,15 @@
         return;
       }
 
+      // Incoming Cloud Video Relay Frame (guarantees video even behind strict NAT/firewalls)
+      if (msg.type === 'vframe' && msg.img) {
+        renderRelayRemoteFrame(msg.img);
+        if (!instantMatch.relaySendTimer && instantMatch.roomId && instantMatch.peerId) {
+          startCloudVideoRelay(instantMatch.roomId, instantMatch.peerId);
+        }
+        return;
+      }
+
       // Doctor receives Patient JOIN -> Doctor sends WebRTC Offer
       if (msg.type === 'join' && state.role === 'doctor') {
         const currentIce = instantMatch.pc ? instantMatch.pc.iceConnectionState : 'none';
@@ -2334,7 +2435,7 @@
               type: 'offer',
               to: msg.from,
               name: state.doctorProfile.name || 'Verified Doctor',
-              sdp: instantMatch.pc.localDescription
+              sdp: { type: instantMatch.pc.localDescription.type, sdp: instantMatch.pc.localDescription.sdp }
             });
           }
           return;
@@ -2343,6 +2444,7 @@
         instantMatch.pendingIce = [];
         instantMatch.peerId = msg.from;
         instantMatch.peerName = msg.name || 'Patient';
+        instantMatch.status = 'connected';
         setInstantStatusNote(`${instantMatch.peerName} joined — starting video…`);
         await ensureLocalMediaStream();
         attachInstantMediaStreams();
@@ -2356,11 +2458,47 @@
             type: 'offer',
             to: msg.from,
             name: state.doctorProfile.name || 'Verified Doctor',
-            sdp: pc.localDescription
+            sdp: { type: pc.localDescription.type, sdp: pc.localDescription.sdp }
           });
           showToast(`${instantMatch.peerName} joined your consultation!`, 'success');
         } catch (err) {
-          setInstantStatusNote('Connected via Live Translated Chat');
+          startCloudVideoRelay(instantMatch.roomId, msg.from);
+        }
+        return;
+      }
+
+      // Patient receives Doctor OFFER -> Patient sends WebRTC Answer
+      if (msg.type === 'offer' && state.role === 'patient') {
+        if (instantMatch.joinRetryTimer) { clearInterval(instantMatch.joinRetryTimer); instantMatch.joinRetryTimer = null; }
+        if (instantMatch.autoSearchTimer) { clearInterval(instantMatch.autoSearchTimer); instantMatch.autoSearchTimer = null; }
+
+        const existingIce = instantMatch.pc ? instantMatch.pc.iceConnectionState : 'none';
+        if (instantMatch.peerId === msg.from && instantMatch.pc && (existingIce === 'checking' || existingIce === 'connected' || existingIce === 'completed')) {
+          return;
+        }
+
+        instantMatch.peerId = msg.from;
+        instantMatch.peerName = msg.name || 'Verified Doctor';
+        instantMatch.status = 'connected';
+        setInstantStatusNote(`Connected to ${instantMatch.peerName} — establishing video…`);
+        updateInstantStatusUI();
+
+        try {
+          await ensureLocalMediaStream();
+          const pc = createPeerConnection(instantMatch.roomId, msg.from);
+          await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+          await flushPendingIce(pc);
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          publishRoomSignal(instantMatch.roomId, {
+            type: 'answer',
+            to: msg.from,
+            sdp: { type: pc.localDescription.type, sdp: pc.localDescription.sdp }
+          });
+          attachInstantMediaStreams();
+          showToast(`Connected with ${instantMatch.peerName}!`, 'success');
+        } catch (err) {
+          startCloudVideoRelay(instantMatch.roomId, msg.from);
         }
         return;
       }
@@ -2425,6 +2563,8 @@
 
       // Peer left room
       if (msg.type === 'leave') {
+        stopCloudVideoRelay();
+        if (instantMatch.iceFallbackTimer) { clearTimeout(instantMatch.iceFallbackTimer); instantMatch.iceFallbackTimer = null; }
         if (instantMatch.pc) { try { instantMatch.pc.close(); } catch (e) {} instantMatch.pc = null; }
         instantMatch.remoteStream = null;
         instantMatch.peerId = '';
@@ -2462,6 +2602,7 @@
       const localPh = document.getElementById('instant-local-placeholder');
       const remoteVid = document.getElementById('instant-remote-video');
       const remotePh = document.getElementById('instant-remote-placeholder');
+      const relayCanvas = document.getElementById('instant-remote-canvas');
 
       if (localVid && instantMatch.localStream) {
         const hasVideo = instantMatch.localStream.getVideoTracks().some(t => t.readyState === 'live');
@@ -2475,8 +2616,9 @@
           localVid.srcObject = instantMatch.localStream;
         }
         if (hasVideo) {
-          localVid.onloadedmetadata = () => localVid.play().catch(() => {});
-          localVid.play().catch(() => {});
+          const playLocal = () => localVid.play().catch(() => {});
+          localVid.onloadedmetadata = playLocal;
+          playLocal();
           if (localPh) localPh.classList.add('hidden');
         } else if (localPh) {
           localPh.classList.remove('hidden');
@@ -2491,18 +2633,29 @@
         if (remoteVid.srcObject !== instantMatch.remoteStream) {
           remoteVid.srcObject = instantMatch.remoteStream;
         }
-        remoteVid.muted = false;
+
+        const revealIfFramesArrived = () => {
+          if (remoteVid.videoWidth > 0) {
+            if (remotePh) remotePh.classList.add('hidden');
+            if (relayCanvas) relayCanvas.classList.add('hidden');
+            stopCloudVideoRelay();
+          }
+        };
+
         const tryPlayRemote = () => {
-          remoteVid.play().catch(() => {
+          remoteVid.muted = false;
+          remoteVid.play().then(revealIfFramesArrived).catch(() => {
+            // Mobile Safari/Chrome autoplay policy fallback: start muted so video renders immediately
             remoteVid.muted = true;
-            remoteVid.play().catch(() => {});
+            remoteVid.play().then(revealIfFramesArrived).catch(() => {});
             const unmuteBtn = document.getElementById('instant-unmute-btn');
             if (unmuteBtn) unmuteBtn.classList.remove('hidden');
           });
         };
+
         remoteVid.onloadedmetadata = tryPlayRemote;
+        remoteVid.onplaying = revealIfFramesArrived;
         tryPlayRemote();
-        if (remotePh) remotePh.classList.add('hidden');
       }
     }
 
@@ -2576,11 +2729,10 @@
       instantMatch.status = 'searching';
       instantMatch.roomId = roomId;
       setInstantStatusNote(`Starting local camera & connecting to ${roomId}…`);
-      renderApp();
+      updateInstantStatusUI();
 
       try {
         await ensureLocalMediaStream();
-        renderApp();
         attachInstantMediaStreams();
         const client = await ensureMqttClient();
 
@@ -2612,9 +2764,9 @@
             clearInterval(instantMatch.joinRetryTimer);
             instantMatch.joinRetryTimer = null;
             instantMatch.status = 'standby';
-            setInstantStatusNote('Doctor did not respond — click Refresh Lobbies');
+            setInstantStatusNote('Doctor did not respond — click Sync Lobbies');
             renderApp();
-            showToast('No response from that lobby. Click Refresh Lobbies to check online doctors.', 'error');
+            showToast('No response from that lobby. Click Sync Lobbies to check online doctors.', 'error');
             return;
           }
           sendJoin();
@@ -2679,6 +2831,8 @@
     }
 
     function stopInstantMatch() {
+      stopCloudVideoRelay();
+      if (instantMatch.iceFallbackTimer) { clearTimeout(instantMatch.iceFallbackTimer); instantMatch.iceFallbackTimer = null; }
       if (instantMatch.heartbeatTimer) { clearInterval(instantMatch.heartbeatTimer); instantMatch.heartbeatTimer = null; }
       if (instantMatch.autoSearchTimer) { clearInterval(instantMatch.autoSearchTimer); instantMatch.autoSearchTimer = null; }
       if (instantMatch.joinRetryTimer) { clearInterval(instantMatch.joinRetryTimer); instantMatch.joinRetryTimer = null; }
@@ -2935,39 +3089,23 @@
           <div class="lg:col-span-7 space-y-4">
             <div class="relative rounded-3xl overflow-hidden h-72 sm:h-80 bg-[#040710] border border-white/10 flex items-center justify-center">
               <video id="instant-remote-video" autoplay playsinline class="w-full h-full object-cover"></video>
+              <canvas id="instant-remote-canvas" width="320" height="240" class="hidden absolute inset-0 w-full h-full object-cover z-10"></canvas>
               <button id="instant-unmute-btn" type="button" onclick="unmuteRemoteVideo()" class="hidden absolute bottom-3 right-3 z-20 px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold shadow-lg">
-                <i class="fa-solid fa-volume-high mr-1"></i> Tap to Unmute
+                <i class="fa-solid fa-volume-high mr-1"></i> Tap for Audio
               </button>
-              <p id="instant-remote-placeholder" class="${instantMatch.remoteStream ? 'hidden' : ''} absolute text-xs text-slate-400 text-center px-6">${state.role === 'doctor' ? 'Click <strong>Host Here</strong> in any empty lobby or <strong>Go Online</strong> below — patients on other devices will see your lobby instantly.' : 'Click <strong>Join Call</strong> on any online Doctor Lobby above, or press <strong>Start Instant Auto-Match</strong>.'}</p>
+              <p id="instant-remote-placeholder" class="${instantMatch.remoteStream ? 'hidden' : ''} absolute z-20 text-xs text-slate-400 text-center px-6">${state.role === 'doctor' ? 'Click <strong>Host Here</strong> in any empty lobby or <strong>Go Online</strong> below — patients on other devices will see your lobby instantly.' : 'Click <strong>Join Call</strong> on any online Doctor Lobby above, or press <strong>Start Instant Auto-Match</strong>.'}</p>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-12 gap-4">
               <div class="sm:col-span-5 relative rounded-2xl overflow-hidden h-36 bg-[#070d1a] border border-white/10 flex items-center justify-center">
-                <video id="instant-local-video" autoplay playsinline muted class="w-full h-full object-cover scale-x-[-1]"></video>
+                <video id="instant-local-video" autoplay playsinline muted class="w-full h-full object-cover ${instantMatch.facingMode === 'user' ? 'scale-x-[-1]' : ''}"></video>
                 <span id="instant-local-placeholder" class="${instantMatch.localStream ? 'hidden' : ''} absolute text-xs text-slate-400">Local Camera</span>
-                <button type="button" onclick="retryLocalCamera()" class="absolute bottom-2 right-2 z-10 px-2.5 py-1 rounded-lg bg-slate-950/80 hover:bg-slate-900 border border-white/15 text-[10px] font-bold text-teal-300">
-                  <i class="fa-solid fa-camera-rotate mr-1"></i>Retry Cam
-                </button>
-              </div>
-
-              <div class="sm:col-span-7 glass-card rounded-2xl p-4 flex flex-col justify-between gap-3">
-                <div class="flex flex-wrap gap-2">
-                  ${!isLive ? `
-                    <button type="button" onclick="startInstantMatch()" class="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-teal-400 to-emerald-400 hover:from-teal-300 hover:to-emerald-300 text-slate-950 text-xs font-extrabold shadow-md">
-                      <i class="fa-solid fa-bolt mr-1"></i>${state.role === 'doctor' ? 'Go Online (Auto-Host Lobby)' : 'Start Instant Auto-Match'}
-                    </button>
-                  ` : `
-                    <button type="button" onclick="stopInstantMatch()" class="flex-1 py-2.5 px-4 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-extrabold shadow-md">
-                      <i class="fa-solid fa-phone-slash mr-1"></i>End Match / Leave Lobby
-                    </button>
-                  `}
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                  <button type="button" onclick="toggleInstantMic()" class="py-2 rounded-xl border text-xs font-bold ${instantMatch.micEnabled ? 'bg-white/10 border-white/15 text-white' : 'bg-rose-500/20 border-rose-400/35 text-rose-200'}">
-                    <i class="fa-solid ${instantMatch.micEnabled ? 'fa-microphone' : 'fa-microphone-slash'} mr-1"></i>${instantMatch.micEnabled ? 'Mic On' : 'Mic Muted'}
+                <div class="absolute bottom-2 right-2 z-10 flex items-center gap-1">
+                  <button type="button" onclick="flipLocalCamera()" class="px-2 py-1 rounded-lg bg-slate-950/80 hover:bg-slate-900 border border-white/15 text-[10px] font-bold text-slate-200" title="Switch Front/Back Camera">
+                    <i class="fa-solid fa-repeat"></i>
                   </button>
-                  <button type="button" onclick="toggleInstantCam()" class="py-2 rounded-xl border text-xs font-bold ${instantMatch.camEnabled ? 'bg-white/10 border-white/15 text-white' : 'bg-rose-500/20 border-rose-400/35 text-rose-200'}">
-                    <i class="fa-solid ${instantMatch.camEnabled ? 'fa-video' : 'fa-video-slash'} mr-1"></i>${instantMatch.camEnabled ? 'Cam On' : 'Cam Off'}
+                  <button type="button" onclick="retryLocalCamera()" class="px-2.5 py-1 rounded-lg bg-slate-950/80 hover:bg-slate-900 border border-white/15 text-[10px] font-bold text-teal-300">
+                    <i class="fa-solid fa-camera-rotate mr-1"></i>Retry Cam
                   </button>
                 </div>
               </div>
