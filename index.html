@@ -1941,6 +1941,11 @@
     }
 
     async function ensureLocalMediaStream(forceNew = false) {
+      // Ensure Camera PPG scanner is not holding the device camera lock
+      if (typeof ppgState !== 'undefined' && ppgState.running) {
+        stopCameraPPG(false);
+      }
+
       const hasLiveVideo = instantMatch.localStream &&
         instantMatch.localStream.getVideoTracks().some(t => t.readyState === 'live');
       const hasLiveAny = instantMatch.localStream &&
@@ -1955,6 +1960,13 @@
         instantMatch.localStream = null;
       }
 
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        instantMatch.localStream = createFallbackMediaStream();
+        attachInstantMediaStreams();
+        showToast('Camera API requires HTTPS (works on Netlify, blocked on plain HTTP).', 'error');
+        return instantMatch.localStream;
+      }
+
       // Try front selfie camera + audio first, then generic video+audio, then video-only, then audio-only
       const attempts = [
         { video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: { echoCancellation: true, noiseSuppression: true } },
@@ -1964,6 +1976,7 @@
         { video: false, audio: true }
       ];
 
+      let lastErrName = '';
       for (const constraints of attempts) {
         try {
           const stream = await navigator.mediaDevices.getUserMedia(constraints);
@@ -1978,13 +1991,13 @@
           }
           return instantMatch.localStream;
         } catch (err) {
-          // Try next constraint fallback
+          lastErrName = err?.name || 'CameraError';
         }
       }
 
       instantMatch.localStream = createFallbackMediaStream();
       attachInstantMediaStreams();
-      showToast('Camera/Mic blocked or unavailable — tap Retry Cam or use live chat.', 'info');
+      showToast(`Camera unavailable (${lastErrName || 'blocked'}) — tap Retry Cam or allow browser camera permission.`, 'error');
       return instantMatch.localStream;
     }
 
@@ -2164,7 +2177,6 @@
       if (instantMatch.pc) {
         try { instantMatch.pc.close(); } catch (e) {}
       }
-      instantMatch.pendingIce = [];
       instantMatch.remoteStream = new MediaStream();
       const pc = new RTCPeerConnection(RTC_CONFIG);
       instantMatch.pc = pc;
@@ -2185,21 +2197,25 @@
       };
 
       pc.ontrack = ev => {
-        if (!instantMatch.remoteStream) instantMatch.remoteStream = new MediaStream();
-        if (ev.streams && ev.streams[0]) {
-          ev.streams[0].getTracks().forEach(tr => {
-            if (!instantMatch.remoteStream.getTracks().some(existing => existing.id === tr.id)) {
-              instantMatch.remoteStream.addTrack(tr);
-            }
-          });
-        } else if (ev.track) {
-          if (!instantMatch.remoteStream.getTracks().some(existing => existing.id === ev.track.id)) {
-            instantMatch.remoteStream.addTrack(ev.track);
-          }
+        const existingTracks = instantMatch.remoteStream ? instantMatch.remoteStream.getTracks() : [];
+        const incomingTracks = (ev.streams && ev.streams[0]) ? ev.streams[0].getTracks() : (ev.track ? [ev.track] : []);
+        const merged = [...existingTracks];
+        incomingTracks.forEach(tr => {
+          if (!merged.some(x => x.id === tr.id)) merged.push(tr);
+        });
+        // Create a fresh MediaStream reference so Chrome/Safari immediately bind newly arrived video tracks
+        instantMatch.remoteStream = new MediaStream(merged);
+
+        if (ev.track) {
+          ev.track.onunmute = () => {
+            attachInstantMediaStreams();
+          };
         }
+
         instantMatch.status = 'connected';
         setInstantStatusNote(`Live Video & 14-Language Chat Connected${instantMatch.peerName ? ' • ' + instantMatch.peerName : ''}`);
         attachInstantMediaStreams();
+        setTimeout(attachInstantMediaStreams, 180);
         updateInstantStatusUI();
         if (state.role === 'doctor') publishDoctorLobbyHeartbeat();
       };
@@ -2207,7 +2223,7 @@
       pc.oniceconnectionstatechange = () => {
         const st = pc.iceConnectionState;
         if (st === 'checking') {
-          setInstantStatusNote('Negotiating cross-network video stream…');
+          setInstantStatusNote('Negotiating cross-network video stream (ICE checking)…');
         } else if (st === 'connected' || st === 'completed') {
           if (instantMatch.disconnectResetTimer) {
             clearTimeout(instantMatch.disconnectResetTimer);
@@ -2220,7 +2236,7 @@
           updateInstantStatusUI();
         } else if (st === 'failed' || st === 'disconnected' || st === 'closed') {
           if (st === 'failed') {
-            setInstantStatusNote('Retrying video relay (14-Language Chat is LIVE)…');
+            setInstantStatusNote('Network firewall slowed video — retrying relay (14-Language Chat is LIVE)…');
             try { pc.restartIce(); } catch (e) {}
           } else {
             setInstantStatusNote('Connection interrupted — checking peer…');
@@ -2309,10 +2325,22 @@
       // Doctor receives Patient JOIN -> Doctor sends WebRTC Offer
       if (msg.type === 'join' && state.role === 'doctor') {
         const currentIce = instantMatch.pc ? instantMatch.pc.iceConnectionState : 'none';
-        // Ignore duplicate join from the exact same peer if already live
-        if (instantMatch.peerId === msg.from && (currentIce === 'connected' || currentIce === 'completed')) {
+        const sigState = instantMatch.pc ? instantMatch.pc.signalingState : 'closed';
+
+        // Do NOT tear down an active or negotiating WebRTC connection when a retry JOIN arrives from the same patient
+        if (instantMatch.peerId === msg.from && instantMatch.pc && (currentIce === 'new' || currentIce === 'checking' || currentIce === 'connected' || currentIce === 'completed')) {
+          if (sigState === 'have-local-offer' && instantMatch.pc.localDescription) {
+            publishRoomSignal(instantMatch.roomId, {
+              type: 'offer',
+              to: msg.from,
+              name: state.doctorProfile.name || 'Verified Doctor',
+              sdp: instantMatch.pc.localDescription
+            });
+          }
           return;
         }
+
+        instantMatch.pendingIce = [];
         instantMatch.peerId = msg.from;
         instantMatch.peerName = msg.name || 'Patient';
         setInstantStatusNote(`${instantMatch.peerName} joined — starting video…`);
@@ -2322,7 +2350,7 @@
 
         try {
           const pc = createPeerConnection(instantMatch.roomId, msg.from);
-          const offer = await pc.createOffer();
+          const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: true });
           await pc.setLocalDescription(offer);
           publishRoomSignal(instantMatch.roomId, {
             type: 'offer',
@@ -2341,6 +2369,13 @@
       if (msg.type === 'offer' && state.role === 'patient') {
         if (instantMatch.joinRetryTimer) { clearInterval(instantMatch.joinRetryTimer); instantMatch.joinRetryTimer = null; }
         if (instantMatch.autoSearchTimer) { clearInterval(instantMatch.autoSearchTimer); instantMatch.autoSearchTimer = null; }
+
+        // Ignore duplicate re-sent offer if we are already connected/negotiating with this doctor
+        const existingIce = instantMatch.pc ? instantMatch.pc.iceConnectionState : 'none';
+        if (instantMatch.peerId === msg.from && instantMatch.pc && (existingIce === 'checking' || existingIce === 'connected' || existingIce === 'completed')) {
+          return;
+        }
+
         instantMatch.peerId = msg.from;
         instantMatch.peerName = msg.name || 'Verified Doctor';
         instantMatch.status = 'connected';
@@ -2348,6 +2383,7 @@
         updateInstantStatusUI();
 
         try {
+          await ensureLocalMediaStream();
           const pc = createPeerConnection(instantMatch.roomId, msg.from);
           await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
           await flushPendingIce(pc);
@@ -2358,6 +2394,7 @@
             to: msg.from,
             sdp: pc.localDescription
           });
+          attachInstantMediaStreams();
           showToast(`Connected with ${instantMatch.peerName}!`, 'success');
         } catch (err) {
           setInstantStatusNote('Connected via Live Translated Chat');
@@ -2367,16 +2404,18 @@
 
       // Doctor receives Patient ANSWER
       if (msg.type === 'answer' && instantMatch.pc) {
-        try {
-          await instantMatch.pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
-          await flushPendingIce(instantMatch.pc);
-        } catch (e) {}
+        if (instantMatch.pc.signalingState === 'have-local-offer') {
+          try {
+            await instantMatch.pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+            await flushPendingIce(instantMatch.pc);
+          } catch (e) {}
+        }
         return;
       }
 
-      // Trickle ICE candidates (both sides)
-      if (msg.type === 'ice' && msg.candidate && instantMatch.pc) {
-        if (instantMatch.pc.remoteDescription && instantMatch.pc.remoteDescription.type) {
+      // Trickle ICE candidates (both sides) — buffer even if PeerConnection is still initializing
+      if (msg.type === 'ice' && msg.candidate) {
+        if (instantMatch.pc && instantMatch.pc.remoteDescription && instantMatch.pc.remoteDescription.type) {
           try { await instantMatch.pc.addIceCandidate(new RTCIceCandidate(msg.candidate)); } catch (e) {}
         } else {
           instantMatch.pendingIce.push(msg.candidate);
@@ -2533,6 +2572,7 @@
 
     async function joinLobbyAsPatient(roomId) {
       if (!roomId) return;
+      instantMatch.pendingIce = [];
       instantMatch.status = 'searching';
       instantMatch.roomId = roomId;
       setInstantStatusNote(`Starting local camera & connecting to ${roomId}…`);
@@ -2661,6 +2701,7 @@
         instantMatch.localStream = null;
       }
 
+      instantMatch.pendingIce = [];
       instantMatch.remoteStream = null;
       instantMatch.roomId = '';
       instantMatch.peerId = '';
