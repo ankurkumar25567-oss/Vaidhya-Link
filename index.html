@@ -1063,7 +1063,9 @@
       durationSec: 15,
       stream: null,
       rafId: null,
-      startTime: 0,
+      lastFrameTime: 0,
+      validTimeMs: 0,
+      missFrames: 0,
       samples: [],
       redSamples: [],
       greenSamples: [],
@@ -1095,6 +1097,11 @@
         return;
       }
 
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        showToast('Camera PPG requires HTTPS (open via your Netlify link).', 'error');
+        return;
+      }
+
       const isFront = ppgState.cameraMode === 'front';
       ppgState.samples = [];
       ppgState.redSamples = [];
@@ -1107,20 +1114,35 @@
       ppgState.lastQuality = 0;
       ppgState.hasTorch = false;
       ppgState.fingerDetected = false;
+      ppgState.validTimeMs = 0;
+      ppgState.missFrames = 0;
+      ppgState.lastFrameTime = performance.now();
 
       try {
-        const constraints = {
-          video: {
-            facingMode: isFront ? 'user' : { ideal: 'environment' },
-            width: { ideal: 320 },
-            height: { ideal: 240 },
-            frameRate: { ideal: 30 }
-          },
-          audio: false
-        };
-        ppgState.stream = await navigator.mediaDevices.getUserMedia(constraints);
-        const track = ppgState.stream.getVideoTracks()[0];
+        // Fallback chain so phones without rear/front specific constraints still open camera cleanly
+        const constraintList = isFront
+          ? [
+              { video: { facingMode: { ideal: 'user' }, width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } }, audio: false },
+              { video: { facingMode: 'user' }, audio: false },
+              { video: true, audio: false }
+            ]
+          : [
+              { video: { facingMode: { ideal: 'environment' }, width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } }, audio: false },
+              { video: { facingMode: 'environment' }, audio: false },
+              { video: true, audio: false }
+            ];
 
+        let stream = null;
+        for (const c of constraintList) {
+          try {
+            stream = await navigator.mediaDevices.getUserMedia(c);
+            break;
+          } catch (e) {}
+        }
+        if (!stream) throw new Error('Unable to access camera');
+        ppgState.stream = stream;
+
+        const track = ppgState.stream.getVideoTracks()[0];
         if (!isFront && track && typeof track.getCapabilities === 'function') {
           const caps = track.getCapabilities();
           if (caps && caps.torch) {
@@ -1132,15 +1154,18 @@
         }
 
         ppgState.running = true;
-        ppgState.startTime = performance.now();
         ppgState.statusText = isFront
-          ? 'Front Screen-Light ON — press fingertip gently over the front lens'
-          : (ppgState.hasTorch ? 'Rear Flash ON — cover lens & LED flash gently' : 'Rear Camera ON — cover lens in bright light');
+          ? 'Front Screen-Light ON — gently cover the front camera lens with your fingertip'
+          : (ppgState.hasTorch ? 'Rear Flash ON — cover lens & LED flash gently' : 'Rear Camera ON — cover lens gently in good room light');
 
         renderApp();
 
         const vid = document.getElementById('ppg-video');
         if (vid) {
+          vid.muted = true;
+          vid.defaultMuted = true;
+          vid.playsInline = true;
+          vid.setAttribute('playsinline', '');
           vid.srcObject = ppgState.stream;
           await vid.play().catch(() => {});
         }
@@ -1176,86 +1201,124 @@
       const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
       setTxt('ppg-hr-val', '--');
       setTxt('ppg-hrv-val', '--');
-      setTxt('ppg-spo2-val', '--');
+      setTxt('ppg-spo2-val', ppgState.cameraMode === 'front' ? 'N/A' : '--');
       setTxt('ppg-pi-val', '--');
       setTxt('ppg-quality-val', '0%');
       if (msg) setTxt('ppg-live-status', msg);
+
+      const waveCanvas = document.getElementById('ppg-wave-canvas');
+      if (waveCanvas) {
+        const wctx = waveCanvas.getContext('2d');
+        wctx.fillStyle = '#040812';
+        wctx.fillRect(0, 0, waveCanvas.width, waveCanvas.height);
+        wctx.strokeStyle = 'rgba(148,163,184,0.25)';
+        wctx.lineWidth = 1.5;
+        wctx.beginPath();
+        wctx.moveTo(0, waveCanvas.height / 2);
+        wctx.lineTo(waveCanvas.width, waveCanvas.height / 2);
+        wctx.stroke();
+      }
     }
 
     function computeBandpassAndPulse(signal, timesMs, redArr, greenArr) {
       const n = signal.length;
-      if (n < 75) return null;
+      if (n < 60) return null;
       const spanSec = (timesMs[n - 1] - timesMs[0]) / 1000;
-      if (spanSec < 2.5) return null;
+      if (spanSec < 2.2) return null;
       const fs = (n - 1) / spanSec;
-      if (fs < 10 || fs > 90) return null;
+      if (fs < 8 || fs > 90) return null;
 
-      // 1. Detrend (remove DC / slow breathing drift via ~0.75s moving average)
-      const dcWin = Math.max(5, Math.round(fs * 0.75));
-      const detrended = new Float64Array(n);
-      for (let i = 0; i < n; i++) {
-        let sum = 0, cnt = 0;
-        const lo = Math.max(0, i - dcWin);
-        const hi = Math.min(n - 1, i + dcWin);
-        for (let j = lo; j <= hi; j++) { sum += signal[j]; cnt++; }
-        detrended[i] = signal[i] - (sum / cnt);
+      // 1. 1st-order IIR High-Pass (~0.65 Hz) removes DC & slow exposure drift cleanly
+      const dt = 1 / fs;
+      const rcHp = 1 / (2 * Math.PI * 0.65);
+      const alphaHp = rcHp / (rcHp + dt);
+      const hp = new Float64Array(n);
+      hp[0] = 0;
+      for (let i = 1; i < n; i++) {
+        hp[i] = alphaHp * (hp[i - 1] + signal[i] - signal[i - 1]);
       }
 
-      // 2. Low-pass smooth (~3.2 Hz cutoff) to strip high-frequency sensor noise
-      const lpWin = Math.max(2, Math.round(fs * 0.12));
+      // 2. Smooth 3-tap + 1st-order Low-Pass (~3.4 Hz) to strip camera sensor noise
+      const rcLp = 1 / (2 * Math.PI * 3.4);
+      const alphaLp = dt / (rcLp + dt);
       const filtered = new Float64Array(n);
-      for (let i = 0; i < n; i++) {
-        let sum = 0, cnt = 0;
-        const lo = Math.max(0, i - lpWin);
-        const hi = Math.min(n - 1, i + lpWin);
-        for (let j = lo; j <= hi; j++) { sum += detrended[j]; cnt++; }
-        filtered[i] = sum / cnt;
+      filtered[0] = hp[0];
+      for (let i = 1; i < n; i++) {
+        filtered[i] = filtered[i - 1] + alphaLp * (hp[i] - filtered[i - 1]);
       }
 
-      // 3. Normalized Autocorrelation over physiological HR range (45–165 BPM)
-      const minLag = Math.max(4, Math.floor(fs * (60 / 165)));
-      const maxLag = Math.min(Math.floor(n / 2), Math.ceil(fs * (60 / 45)));
+      // Trim first ~0.5s filter warm-up transient before autocorrelation
+      const trim = Math.min(Math.floor(n * 0.2), Math.round(fs * 0.5));
+      const m = n - trim;
+      if (m < 45) return null;
+
+      let mean = 0;
+      for (let i = trim; i < n; i++) mean += filtered[i];
+      mean /= m;
+
+      const sig = new Float64Array(m);
+      let energy0 = 0;
+      for (let i = 0; i < m; i++) {
+        sig[i] = filtered[trim + i] - mean;
+        energy0 += sig[i] * sig[i];
+      }
+      if (energy0 < 1e-7) return null;
+
+      // 3. Normalized Autocorrelation across physiological range (48–160 BPM)
+      const minLag = Math.max(4, Math.floor(fs * (60 / 160)));
+      const maxLag = Math.min(Math.floor(m * 0.62), Math.ceil(fs * (60 / 48)));
       if (maxLag <= minLag) return null;
 
-      let energy0 = 0;
-      for (let i = 0; i < n; i++) energy0 += filtered[i] * filtered[i];
-      if (energy0 < 1e-6) return null;
-
+      const corrs = new Float64Array(maxLag + 2);
       let bestLag = -1;
       let bestCorr = -1;
       for (let lag = minLag; lag <= maxLag; lag++) {
         let num = 0, e1 = 0, e2 = 0;
-        const limit = n - lag;
+        const limit = m - lag;
         for (let i = 0; i < limit; i++) {
-          const a = filtered[i];
-          const b = filtered[i + lag];
+          const a = sig[i];
+          const b = sig[i + lag];
           num += a * b;
           e1 += a * a;
           e2 += b * b;
         }
         const denom = Math.sqrt(e1 * e2);
         const corr = denom > 1e-9 ? num / denom : 0;
+        corrs[lag] = corr;
         if (corr > bestCorr) {
           bestCorr = corr;
           bestLag = lag;
         }
       }
 
-      // Strict periodicity gate: reject random noise / motion (never fake BPM!)
-      if (bestCorr < 0.34 || bestLag < 0) {
-        return { locked: false, quality: Math.max(0, Math.round(bestCorr * 100)), filtered };
+      // Honest periodicity gate: rejects non-periodic random motion / empty lens (never faked)
+      if (bestCorr < 0.24 || bestLag < 0) {
+        return { locked: false, quality: Math.max(0, Math.round(bestCorr * 100)), filtered: sig };
       }
 
-      const rawBpm = (60 * fs) / bestLag;
-      if (rawBpm < 45 || rawBpm > 165) {
-        return { locked: false, quality: 0, filtered };
+      // Parabolic interpolation around bestLag for sub-frame BPM precision
+      let refinedLag = bestLag;
+      if (bestLag > minLag && bestLag < maxLag) {
+        const y1 = corrs[bestLag - 1];
+        const y2 = corrs[bestLag];
+        const y3 = corrs[bestLag + 1];
+        const denom = (y1 - 2 * y2 + y3);
+        if (Math.abs(denom) > 1e-6) {
+          const delta = 0.5 * (y1 - y3) / denom;
+          if (Math.abs(delta) < 1) refinedLag = bestLag + delta;
+        }
+      }
+
+      const rawBpm = (60 * fs) / refinedLag;
+      if (rawBpm < 48 || rawBpm > 160) {
+        return { locked: false, quality: 0, filtered: sig };
       }
 
       // 4. Peak-to-peak intervals for HRV (RMSSD)
       const peaks = [];
-      const refractory = Math.max(4, Math.round(bestLag * 0.65));
-      for (let i = 1; i < n - 1; i++) {
-        if (filtered[i] > filtered[i - 1] && filtered[i] >= filtered[i + 1] && filtered[i] > 0) {
+      const refractory = Math.max(4, Math.round(refinedLag * 0.65));
+      for (let i = 1; i < m - 1; i++) {
+        if (sig[i] > sig[i - 1] && sig[i] >= sig[i + 1] && sig[i] > 0) {
           if (!peaks.length || (i - peaks[peaks.length - 1]) >= refractory) {
             peaks.push(i);
           }
@@ -1266,8 +1329,8 @@
       if (peaks.length >= 4) {
         const ibis = [];
         for (let i = 1; i < peaks.length; i++) {
-          const dt = timesMs[peaks[i]] - timesMs[peaks[i - 1]];
-          if (dt >= 350 && dt <= 1350) ibis.push(dt);
+          const dtMs = timesMs[trim + peaks[i]] - timesMs[trim + peaks[i - 1]];
+          if (dtMs >= 360 && dtMs <= 1300) ibis.push(dtMs);
         }
         if (ibis.length >= 3) {
           let sqSum = 0;
@@ -1275,26 +1338,26 @@
             const diff = ibis[i] - ibis[i - 1];
             sqSum += diff * diff;
           }
-          hrvMs = Math.min(220, Math.max(10, Math.round(Math.sqrt(sqSum / (ibis.length - 1)))));
+          hrvMs = Math.min(200, Math.max(12, Math.round(Math.sqrt(sqSum / (ibis.length - 1)))));
         }
       }
 
       // 5. Perfusion Index (AC/DC %) & Honest SpO2 (only when Rear LED Flash is active)
       let dcRed = 0, dcGreen = 0;
-      for (let i = 0; i < n; i++) { dcRed += redArr[i]; dcGreen += greenArr[i]; }
-      dcRed /= n; dcGreen /= n;
+      for (let i = trim; i < n; i++) { dcRed += redArr[i]; dcGreen += greenArr[i]; }
+      dcRed /= m; dcGreen /= m;
 
       let acRedSq = 0, acGreenSq = 0;
-      for (let i = 0; i < n; i++) {
+      for (let i = trim; i < n; i++) {
         acRedSq += (redArr[i] - dcRed) ** 2;
         acGreenSq += (greenArr[i] - dcGreen) ** 2;
       }
-      const acRed = Math.sqrt(acRedSq / n);
-      const acGreen = Math.sqrt(acGreenSq / n);
+      const acRed = Math.sqrt(acRedSq / m);
+      const acGreen = Math.sqrt(acGreenSq / m);
       const pi = dcRed > 1 ? Number(((acRed / dcRed) * 100).toFixed(2)) : 0;
 
       let estSpo2 = null;
-      if (ppgState.cameraMode === 'rear' && ppgState.hasTorch && dcRed > 40 && dcGreen > 5 && acGreen > 0.01) {
+      if (ppgState.cameraMode === 'rear' && ppgState.hasTorch && dcRed > 40 && dcGreen > 4 && acGreen > 0.01) {
         const ratio = (acRed / dcRed) / (acGreen / dcGreen);
         const calc = Math.round(104 - 17 * ratio);
         estSpo2 = Math.min(100, Math.max(88, calc));
@@ -1307,7 +1370,7 @@
         pi,
         spo2: estSpo2,
         quality: Math.min(99, Math.round(bestCorr * 100)),
-        filtered
+        filtered: sig
       };
     }
 
@@ -1317,10 +1380,20 @@
       const proc = document.getElementById('ppg-proc-canvas');
       const waveCanvas = document.getElementById('ppg-wave-canvas');
 
-      if (vid && proc && vid.readyState >= 2) {
+      if (vid && proc && vid.readyState >= 2 && vid.videoWidth > 0) {
+        const now = performance.now();
+        const frameDt = Math.min(120, Math.max(0, now - ppgState.lastFrameTime));
+        ppgState.lastFrameTime = now;
+
         const pctx = proc.getContext('2d', { willReadFrequently: true });
         pctx.drawImage(vid, 0, 0, proc.width, proc.height);
-        const frame = pctx.getImageData(0, 0, proc.width, proc.height).data;
+
+        // Sample central 50% ROI to avoid edge light leaks around fingertip
+        const roiX = Math.floor(proc.width * 0.25);
+        const roiY = Math.floor(proc.height * 0.25);
+        const roiW = Math.floor(proc.width * 0.5);
+        const roiH = Math.floor(proc.height * 0.5);
+        const frame = pctx.getImageData(roiX, roiY, roiW, roiH).data;
 
         let rSum = 0, gSum = 0, bSum = 0;
         const pixCount = frame.length / 4;
@@ -1333,7 +1406,7 @@
         const gAvg = gSum / pixCount;
         const bAvg = bSum / pixCount;
 
-        // Spatial uniformity check (true fingertip covering lens has low spatial variance)
+        // Spatial uniformity inside center ROI (fingertip covering lens is smooth & reddish/warm)
         let rVarSum = 0;
         for (let i = 0; i < frame.length; i += 4) {
           const d = frame[i] - rAvg;
@@ -1342,32 +1415,52 @@
         const rStd = Math.sqrt(rVarSum / pixCount);
 
         const isFront = ppgState.cameraMode === 'front';
-        const fingerOnLens = isFront
-          ? (rAvg > 35 && rAvg > bAvg * 1.08 && rStd < 58)
-          : (rAvg > 70 && rAvg > gAvg * 1.18 && rAvg > bAvg * 1.25 && rStd < 55);
+        const fingerOnLens = (!isFront && ppgState.hasTorch)
+          ? (rAvg > 55 && rAvg > bAvg * 1.15 && rStd < 68)
+          : (rAvg > 16 && rAvg < 252 && rAvg >= bAvg * 1.02 && rStd < 72);
 
-        const now = performance.now();
-        const elapsedSec = (now - ppgState.startTime) / 1000;
-        const progressEl = document.getElementById('ppg-progress-bar');
-        if (progressEl) progressEl.style.width = `${Math.min(100, (elapsedSec / ppgState.durationSec) * 100)}%`;
+        const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+        const contactEl = document.getElementById('ppg-contact-badge');
 
         if (!fingerOnLens) {
-          ppgState.fingerDetected = false;
-          ppgState.samples = [];
-          ppgState.redSamples = [];
-          ppgState.greenSamples = [];
-          ppgState.bpmHistory = [];
-          ppgState.lastHr = null;
-          ppgState.lastHrv = null;
-          ppgState.lastSpo2 = null;
-          ppgState.lastPi = null;
-          clearPpgReadoutsDom(isFront
-            ? 'No fingertip detected — press finger gently over front lens in screen light'
-            : 'No fingertip detected — cover rear lens & flash completely');
+          ppgState.missFrames += 1;
+          if (ppgState.missFrames >= 15) {
+            ppgState.fingerDetected = false;
+            ppgState.samples = [];
+            ppgState.redSamples = [];
+            ppgState.greenSamples = [];
+            ppgState.bpmHistory = [];
+            ppgState.lastHr = null;
+            ppgState.lastHrv = null;
+            ppgState.lastSpo2 = null;
+            ppgState.lastPi = null;
+            if (contactEl) {
+              contactEl.textContent = 'NO FINGER';
+              contactEl.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-400/30';
+            }
+            clearPpgReadoutsDom(isFront
+              ? 'Place fingertip gently over front camera lens (screen light illuminates pulse)'
+              : (ppgState.hasTorch ? 'Cover rear lens & LED flash completely with your fingertip' : 'Cover rear lens gently in bright light (no torch detected)'));
+          }
         } else {
+          ppgState.missFrames = 0;
           ppgState.fingerDetected = true;
-          // Green channel has highest hemoglobin SNR under front screen light; red/green hybrid for rear flash
-          const rawSig = isFront ? (-gAvg * 0.7 - rAvg * 0.3) : (-rAvg * 0.65 - gAvg * 0.35);
+          ppgState.validTimeMs += frameDt;
+
+          if (contactEl) {
+            contactEl.textContent = 'FINGER LOCKED';
+            contactEl.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30';
+          }
+
+          const progressEl = document.getElementById('ppg-progress-bar');
+          const validSec = ppgState.validTimeMs / 1000;
+          if (progressEl) progressEl.style.width = `${Math.min(100, (validSec / ppgState.durationSec) * 100)}%`;
+
+          // If red channel is clipped (>244) or in Front Cam mode, rely primarily on green channel (best hemoglobin SNR)
+          const rawSig = (isFront || rAvg > 244)
+            ? (-gAvg * 0.8 - rAvg * 0.2)
+            : (-rAvg * 0.65 - gAvg * 0.35);
+
           ppgState.samples.push({ t: now, v: rawSig });
           ppgState.redSamples.push(rAvg);
           ppgState.greenSamples.push(gAvg);
@@ -1385,7 +1478,7 @@
 
           if (res && res.locked) {
             ppgState.bpmHistory.push(res.bpm);
-            if (ppgState.bpmHistory.length > 15) ppgState.bpmHistory.shift();
+            if (ppgState.bpmHistory.length > 17) ppgState.bpmHistory.shift();
             const sorted = [...ppgState.bpmHistory].sort((a, b) => a - b);
             const medianBpm = sorted[Math.floor(sorted.length / 2)];
 
@@ -1395,20 +1488,18 @@
             ppgState.lastPi = res.pi;
             ppgState.lastQuality = res.quality;
 
-            const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
             setTxt('ppg-hr-val', String(medianBpm));
             setTxt('ppg-hrv-val', res.hrv ? String(res.hrv) : '--');
             setTxt('ppg-spo2-val', res.spo2 ? `${res.spo2}` : 'N/A');
             setTxt('ppg-pi-val', res.pi ? `${res.pi}` : '--');
             setTxt('ppg-quality-val', `${res.quality}%`);
-            setTxt('ppg-live-status', `Pulse Locked (${Math.max(0, Math.ceil(ppgState.durationSec - elapsedSec))}s left) • Keep still`);
+            setTxt('ppg-live-status', `Pulse Locked (${Math.max(0, Math.ceil(ppgState.durationSec - validSec))}s left) • Keep still`);
           } else {
-            const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
             setTxt('ppg-quality-val', `${res ? res.quality : 0}%`);
-            setTxt('ppg-live-status', `Calibrating optical pulse waveform… hold completely still`);
+            setTxt('ppg-live-status', `Calibrating optical pulse waveform (${Math.max(0, Math.ceil(ppgState.durationSec - validSec))}s)… hold steady`);
           }
 
-          // Draw real-time plethysmogram waveform
+          // Draw real-time filtered plethysmogram waveform
           if (waveCanvas && res && res.filtered) {
             const wctx = waveCanvas.getContext('2d');
             const w = waveCanvas.width;
@@ -1431,11 +1522,11 @@
             }
             wctx.stroke();
           }
-        }
 
-        if (elapsedSec >= ppgState.durationSec) {
-          stopCameraPPG(true);
-          return;
+          if (validSec >= ppgState.durationSec) {
+            stopCameraPPG(true);
+            return;
+          }
         }
       }
 
@@ -1622,9 +1713,12 @@
             <!-- Live Plethysmogram + Verified Metrics -->
             <div class="lg:col-span-7 flex flex-col justify-between gap-4">
               <div class="rounded-2xl bg-[#040812] border border-white/10 p-3.5 space-y-2">
-                <div class="flex items-center justify-between text-[11px]">
+                <div class="flex items-center justify-between gap-2 text-[11px] flex-wrap">
                   <span class="font-bold text-teal-300"><i class="fa-solid fa-wave-square mr-1"></i>Live PPG Plethysmogram</span>
-                  <span class="text-slate-400 font-mono">Signal Lock: <strong id="ppg-quality-val" class="text-teal-300">${ppgState.lastQuality}%</strong></span>
+                  <div class="flex items-center gap-2">
+                    <span id="ppg-contact-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-slate-300">${ppgState.running ? 'CHECKING…' : 'STANDBY'}</span>
+                    <span class="text-slate-400 font-mono">Signal Lock: <strong id="ppg-quality-val" class="text-teal-300">${ppgState.lastQuality}%</strong></span>
+                  </div>
                 </div>
                 <canvas id="ppg-wave-canvas" width="520" height="120" class="w-full h-28 rounded-xl bg-[#040812]"></canvas>
               </div>
@@ -2270,7 +2364,7 @@
         if (!hasNativeVideo) {
           startCloudVideoRelay(roomId, targetPeerId);
         }
-      }, 3800);
+      }, 7000);
     }
 
     function createPeerConnection(roomId, targetPeerId) {
@@ -2289,6 +2383,17 @@
       if (stream) {
         stream.getTracks().forEach(track => pc.addTrack(track, stream));
       }
+      // Guarantee bidirectional audio/video transceivers even if one side has no mic or cam
+      try {
+        const hasVideoSender = pc.getSenders().some(s => s.track && s.track.kind === 'video');
+        const hasAudioSender = pc.getSenders().some(s => s.track && s.track.kind === 'audio');
+        if (!hasVideoSender && typeof pc.addTransceiver === 'function') {
+          pc.addTransceiver('video', { direction: 'recvonly' });
+        }
+        if (!hasAudioSender && typeof pc.addTransceiver === 'function') {
+          pc.addTransceiver('audio', { direction: 'recvonly' });
+        }
+      } catch (e) {}
 
       pc.onicecandidate = ev => {
         if (ev.candidate) {
@@ -2480,7 +2585,7 @@
         instantMatch.peerId = msg.from;
         instantMatch.peerName = msg.name || 'Verified Doctor';
         instantMatch.status = 'connected';
-        setInstantStatusNote(`Connected to ${instantMatch.peerName} — establishing video…`);
+        setInstantStatusNote(`Connected to ${instantMatch.peerName} — negotiating WebRTC video…`);
         updateInstantStatusUI();
 
         try {
@@ -2499,43 +2604,6 @@
           showToast(`Connected with ${instantMatch.peerName}!`, 'success');
         } catch (err) {
           startCloudVideoRelay(instantMatch.roomId, msg.from);
-        }
-        return;
-      }
-
-      // Patient receives Doctor OFFER -> Patient sends WebRTC Answer
-      if (msg.type === 'offer' && state.role === 'patient') {
-        if (instantMatch.joinRetryTimer) { clearInterval(instantMatch.joinRetryTimer); instantMatch.joinRetryTimer = null; }
-        if (instantMatch.autoSearchTimer) { clearInterval(instantMatch.autoSearchTimer); instantMatch.autoSearchTimer = null; }
-
-        // Ignore duplicate re-sent offer if we are already connected/negotiating with this doctor
-        const existingIce = instantMatch.pc ? instantMatch.pc.iceConnectionState : 'none';
-        if (instantMatch.peerId === msg.from && instantMatch.pc && (existingIce === 'checking' || existingIce === 'connected' || existingIce === 'completed')) {
-          return;
-        }
-
-        instantMatch.peerId = msg.from;
-        instantMatch.peerName = msg.name || 'Verified Doctor';
-        instantMatch.status = 'connected';
-        setInstantStatusNote(`Connected to ${instantMatch.peerName} — establishing video…`);
-        updateInstantStatusUI();
-
-        try {
-          await ensureLocalMediaStream();
-          const pc = createPeerConnection(instantMatch.roomId, msg.from);
-          await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
-          await flushPendingIce(pc);
-          const answer = await pc.createAnswer();
-          await pc.setLocalDescription(answer);
-          publishRoomSignal(instantMatch.roomId, {
-            type: 'answer',
-            to: msg.from,
-            sdp: pc.localDescription
-          });
-          attachInstantMediaStreams();
-          showToast(`Connected with ${instantMatch.peerName}!`, 'success');
-        } catch (err) {
-          setInstantStatusNote('Connected via Live Translated Chat');
         }
         return;
       }
@@ -2874,7 +2942,11 @@
       if (instantMatch.localStream) {
         instantMatch.localStream.getAudioTracks().forEach(t => { t.enabled = instantMatch.micEnabled; });
       }
-      renderApp();
+      const btn = document.getElementById('instant-mic-btn');
+      if (btn) {
+        btn.className = `py-2.5 px-3 rounded-xl text-xs font-bold border transition flex items-center justify-center gap-1.5 ${instantMatch.micEnabled ? 'bg-white/10 hover:bg-white/15 border-white/15 text-white' : 'bg-rose-500/20 hover:bg-rose-500/30 border-rose-400/35 text-rose-200'}`;
+        btn.innerHTML = `<i class="fa-solid ${instantMatch.micEnabled ? 'fa-microphone' : 'fa-microphone-slash'}"></i> ${instantMatch.micEnabled ? 'Mic On' : 'Mic Off'}`;
+      }
     }
 
     function toggleInstantCam() {
@@ -2882,18 +2954,10 @@
       if (instantMatch.localStream) {
         instantMatch.localStream.getVideoTracks().forEach(t => { t.enabled = instantMatch.camEnabled; });
       }
-      renderApp();
-    }
-
-    async function translateTextLive(text, from, to) {
-      if (!text || !from || !to || from === to) return '';
-      try {
-        const res = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${encodeURIComponent(from)}|${encodeURIComponent(to)}`);
-        if (!res.ok) return '';
-        const data = await res.json();
-        return data?.responseData?.translatedText || '';
-      } catch (e) {
-        return '';
+      const btn = document.getElementById('instant-cam-btn');
+      if (btn) {
+        btn.className = `py-2.5 px-3 rounded-xl text-xs font-bold border transition flex items-center justify-center gap-1.5 ${instantMatch.camEnabled ? 'bg-white/10 hover:bg-white/15 border-white/15 text-white' : 'bg-rose-500/20 hover:bg-rose-500/30 border-rose-400/35 text-rose-200'}`;
+        btn.innerHTML = `<i class="fa-solid ${instantMatch.camEnabled ? 'fa-video' : 'fa-video-slash'}"></i> ${instantMatch.camEnabled ? 'Camera On' : 'Camera Off'}`;
       }
     }
 
@@ -3106,6 +3170,31 @@
                   </button>
                   <button type="button" onclick="retryLocalCamera()" class="px-2.5 py-1 rounded-lg bg-slate-950/80 hover:bg-slate-900 border border-white/15 text-[10px] font-bold text-teal-300">
                     <i class="fa-solid fa-camera-rotate mr-1"></i>Retry Cam
+                  </button>
+                </div>
+              </div>
+
+              <div class="sm:col-span-7 glass-card rounded-2xl p-4 flex flex-col justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                  ${!isLive ? `
+                    <button type="button" onclick="startInstantMatch()" class="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-teal-400 to-emerald-400 hover:from-teal-300 hover:to-emerald-300 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-md">
+                      <i class="fa-solid ${state.role === 'doctor' ? 'fa-tower-broadcast' : 'fa-bolt'}"></i>
+                      <span>${state.role === 'doctor' ? 'Go Online (Host Lobby)' : 'Start Instant Auto-Match'}</span>
+                    </button>
+                  ` : `
+                    <button type="button" onclick="stopInstantMatch()" class="flex-1 py-2.5 px-4 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-md">
+                      <i class="fa-solid fa-phone-slash"></i>
+                      <span>Leave / End Call</span>
+                    </button>
+                  `}
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                  <button id="instant-mic-btn" type="button" onclick="toggleInstantMic()" class="py-2.5 px-3 rounded-xl text-xs font-bold border transition flex items-center justify-center gap-1.5 ${instantMatch.micEnabled ? 'bg-white/10 hover:bg-white/15 border-white/15 text-white' : 'bg-rose-500/20 hover:bg-rose-500/30 border-rose-400/35 text-rose-200'}">
+                    <i class="fa-solid ${instantMatch.micEnabled ? 'fa-microphone' : 'fa-microphone-slash'}"></i> ${instantMatch.micEnabled ? 'Mic On' : 'Mic Off'}
+                  </button>
+                  <button id="instant-cam-btn" type="button" onclick="toggleInstantCam()" class="py-2.5 px-3 rounded-xl text-xs font-bold border transition flex items-center justify-center gap-1.5 ${instantMatch.camEnabled ? 'bg-white/10 hover:bg-white/15 border-white/15 text-white' : 'bg-rose-500/20 hover:bg-rose-500/30 border-rose-400/35 text-rose-200'}">
+                    <i class="fa-solid ${instantMatch.camEnabled ? 'fa-video' : 'fa-video-slash'}"></i> ${instantMatch.camEnabled ? 'Camera On' : 'Camera Off'}
                   </button>
                 </div>
               </div>
